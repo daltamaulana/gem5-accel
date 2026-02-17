@@ -1,0 +1,18 @@
+Import('*')
+
+SimObject('HyperCubeAcc.py', sim_objects=['HyperCubeAcc'])
+
+Source('hypercube_acc.cc')
+
+DebugFlag(
+    'HyperCubeSys',
+    "For debugging the overall HyperCube accelerator")
+DebugFlag(
+    'HyperCubeComp',
+    "For debugging the compute unit of the HyperCube")
+DebugFlag(
+    'HyperCubeMem',
+    "For debugging the memory interface of the HyperCube")
+DebugFlag(
+    'HyperCubePI',
+    "For debugging programming interface of the HyperCube")
