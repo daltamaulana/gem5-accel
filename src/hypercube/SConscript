@@ -1,0 +1,5 @@
+Import('*')
+
+SimObject('HyperCube.py', sim_objects=['HyperCube'])
+
+Source('hypercube.cc')
