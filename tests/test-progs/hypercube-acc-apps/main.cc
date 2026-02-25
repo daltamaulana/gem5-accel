@@ -18,7 +18,12 @@
 
 /**************************** Include Libraries ****************************/
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <tuple>
 
+#include "cli_util.hh"
 #include "cpu_baseline.hh"
 #include "cpu_mapper.hh"
 #include "cpu_util.hh"
@@ -131,10 +136,21 @@ compMatmul(
   unsigned int mat_a_w,
   unsigned int mat_b_h,
   unsigned int mat_b_w,
+  std::tuple<int, int, int> cube_shape,
+  std::string cube_op_mode,
   bool print_matrices=false)
 {
   // Declare operand matrices
-  std::vector<std::vector<float>> mat_a, mat_b, mat_out_cpu, mat_out_acc;
+  // Original operand matrices
+  std::vector<std::vector<float>> mat_a;
+  std::vector<std::vector<float>> mat_b;
+  std::vector<std::vector<float>> mat_out_cpu;
+  std::vector<std::vector<float>> mat_out_acc;
+  // Padded operand matrices
+  std::vector<std::vector<float>> pad_mat_a;
+  std::vector<std::vector<float>> pad_mat_b;
+  std::vector<std::vector<float>> pad_mat_out_cpu;
+  std::vector<std::vector<float>> pad_mat_out_acc;
 
   // Initialize operand matrices with random values
   initRandMatrix(mat_a, mat_a_h, mat_a_w);
@@ -143,6 +159,14 @@ compMatmul(
   initMatrix(mat_out_cpu, mat_a_h, mat_b_w, 0.0f);
   // Initialize accelerator output with same values for accumulation
   mat_out_acc = mat_out_cpu;
+
+  // Instantiate CPU MatMul mapper
+  CpuMatMulMapper cpu_matmul_mapper(cube_shape, cube_op_mode, "inner", 0, 0);
+  // Pad operand matrices
+  cpu_matmul_mapper.padInputMatrix(mat_a, mat_b, pad_mat_a, pad_mat_b);
+  // Pad output matrix
+  cpu_matmul_mapper.padOutputMatrix(
+    pad_mat_a, pad_mat_b, mat_out_cpu, pad_mat_out_cpu);
 
   // Allocate memory for output matrices
   float *mat_a_buff =
@@ -199,6 +223,8 @@ compMatmulAcc(
   unsigned int mat_a_w,
   unsigned int mat_b_h,
   unsigned int mat_b_w,
+  std::tuple<int, int, int> cube_shape,
+  std::string cube_op_mode,
   bool print_matrices=false)
 {
   // Declare operand matrices
@@ -264,26 +290,48 @@ compMatmulAcc(
 int
 main (int argc, char *argv[])
 {
-  // Declare operand matrices size parameters
-  unsigned int mat_a_h = 3, mat_a_w = 3;
-  unsigned int mat_b_h = 3, mat_b_w = 3;
-
   // Initialize static memory pointer
   static_ptr = (char *) MEM_BASE_ADDR;
 
+  // Declare variables for storing command line arguments
+  CLIArgs cli_args;
+  // Parse command line arguments
+  cli_args = parseCLIArgs(argc, argv);
+
+  // Get HyperCube configuration from parsed CLI arguments
+  std::tuple<int, int, int> cube_shape = cli_args.cube_shape;
+  std::string cube_op_mode = cli_args.cube_op_mode;
+
+  // Set workload matrix dimensions
+  unsigned int mat_a_h = 3, mat_a_w = 3;
+  unsigned int mat_b_h = 3, mat_b_w = 3;
+
   // Run test suite for HyperCube accelerator
-  printf("===============================================================\n");
+  printf("\n");
+  printf("==============================================================\n");
+  // Print HyperCube configuration
+  printf("HyperCube configuration: \n");
+  printf("  - Shape: (%d,%d,%d)\n  - Operation mode: %s\n",
+    std::get<0>(cube_shape), std::get<1>(cube_shape), std::get<2>(cube_shape),
+    cube_op_mode.c_str());
+
   // Matrix multiplication test
   bool matmul_status = compMatmul(
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w, false);
-  printf("Matrix Multiplication Test: %s\n", matmul_status ? "PASS" : "FAIL");
+    mat_a_h, mat_a_w, mat_b_h, mat_b_w, cube_shape, cube_op_mode, false);
+  printf("Matrix multiplication test: \n");
+  printf("  - Workload: C = A(%u,%u) x B(%u,%u)\n",
+    mat_a_h, mat_a_w, mat_b_h, mat_b_w);
+  printf("  - Status: %s\n", matmul_status ? "PASS" : "FAIL");
 
   // Matrix multiplication with accumulation test
   bool matmul_acc_status = compMatmulAcc(
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w, false);
-  printf("Matrix Multiplication with Accumulation Test: %s\n",
-    matmul_acc_status ? "PASS" : "FAIL");
-  printf("===============================================================\n");
+    mat_a_h, mat_a_w, mat_b_h, mat_b_w, cube_shape, cube_op_mode, false);
+  printf("Matrix multiplication with accumulation test: \n");
+  printf("  - Workload: C += A(%u,%u) x B(%u,%u)\n",
+    mat_a_h, mat_a_w, mat_b_h, mat_b_w);
+  printf("  - Status: %s\n", matmul_acc_status ? "PASS" : "FAIL");
+  printf("==============================================================\n");
+  printf("\n");
 
   return 0;
 }

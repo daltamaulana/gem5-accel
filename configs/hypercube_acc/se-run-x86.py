@@ -1,9 +1,71 @@
+# ***************************************************************************#
+#              HyperCube Accelerator SE Configuration File (X86)             #
+# ***************************************************************************#
+# * Description:
+# * - This file defines the SE simulation configuration for the
+# *   HyperCube Accelerator on X86 architecture.
+# *
+# * Project Details:
+# * - Institution : KAIST - SEED Lab
+# * - Project     : HyperCube Gem5 Model
+# * - Version     : 1.0.0
+# * - Python      : >= 3.9
+# * - Author      : Dalta Imam Maulana
+# * - Created     : February 25, 2026
+# *
+# ***************************************************************************#
+
+# ***************************** Import Libraries ****************************#
+# Standard libraries
+import argparse
+
+# Gem5 libraries
 import m5
 from m5.objects import *
 from caches import *
 
-# Program to execute
-binary = "tests/test-progs/hypercube-acc-apps/bench"
+# ***************************** Helper Function *****************************#
+# Function for parsing CLI arguments
+def parse_args():
+    # Setup argument parser
+    parser = argparse.ArgumentParser(
+        description="Run HyperCube accelerator SE simulation (X86)"
+    )
+    parser.add_argument("--binary")
+    parser.add_argument("--cube-shape")
+    parser.add_argument("--cube-op-mode", choices=["vi", "vw", "vo"])
+    args = parser.parse_args()
+
+    # Validate and parse arguments
+    # Binary argument is required
+    if not args.binary:
+        parser.error("--binary argument is required")
+
+    # Cube shape
+    if args.cube_shape:
+        # Get cube shape
+        try:
+            cube_shape = tuple(int(dim) for dim in args.cube_shape.split(","))
+        except ValueError as exc:
+            parser.error(f"invalid --cube-shape '{args.cube_shape}': {exc}")
+        # Validate cube shape
+        if len(cube_shape) != 3:
+            parser.error(
+                "--cube-shape must have exactly three comma-separated integers"
+            )
+        if any(dim <= 0 for dim in cube_shape):
+            parser.error("--cube-shape dimensions must be greater than zero")
+    else:
+        # Set default cube shape if not provided
+        cube_shape = (3, 3, 3)
+
+    # Return parsed arguments and cube shape
+    return cube_shape, args.cube_op_mode, args.binary
+
+
+# *************************** System Configuration **************************#
+# Parse command line arguments and get binary to run
+cube_shape, cube_op_mode, binary = parse_args()
 
 # Simulation system
 system = System()
@@ -26,8 +88,8 @@ system.hypercube_acc = HyperCubeAcc(
     ndp_data=("0x40001000", "0x80000000"),
     max_rsze=0x40,
     max_reqs=64,
-    cube_shape=(3, 3, 3),
-    cube_op_mode="vi",
+    cube_shape=cube_shape,
+    cube_op_mode=cube_op_mode,
     cell_compute_latency=1,
 )
 
@@ -71,8 +133,8 @@ system.cpu.createInterruptController()
 # Connect interruptions and IO with memory bus (required by X86)
 if m5.defines.buildEnv["USE_X86_ISA"]:
     system.cpu.interrupts[0].pio = system.membus.mem_side_ports
-    system.cpu.interrupts[0].int_master = system.membus.cpu_side_ports
-    system.cpu.interrupts[0].int_slave = system.membus.mem_side_ports
+    system.cpu.interrupts[0].int_requestor = system.membus.cpu_side_ports
+    system.cpu.interrupts[0].int_responder = system.membus.mem_side_ports
 
 # Connect special port to allow read/write memory
 system.system_port = system.membus.cpu_side_ports
@@ -83,13 +145,21 @@ system.mem_ctrl.dram = DDR3_1600_8x8()
 system.mem_ctrl.dram.range = system.mem_ranges[0]
 system.mem_ctrl.port = system.membus.mem_side_ports
 
+# ************************** Workload Configuration *************************#
+# Set binary to run on the system
 system.workload = SEWorkload.init_compatible(binary)
 
-# Create a process for a the application
+# Create a process for the application
 process = Process()
 
-# Command is a list which begins with the executable (like argv)
-process.cmd = [binary]
+# Pass the same cube parameters to the guest test binary.
+process.cmd = [
+    binary,
+    "--cube-shape",
+    str(cube_shape[0]) + "," + str(cube_shape[1]) + "," + str(cube_shape[2]),
+    "--cube-op-mode",
+    cube_op_mode,
+]
 
 # Set the cpu to use the process as its workload and create thread contexts
 system.cpu.workload = process
@@ -104,9 +174,13 @@ m5.instantiate()
 # Dedicate upper 1GB to HyperCube accelerator device
 system.cpu.workload[0].map(0x40000000, 0x40000000, 0x40000000, cacheable=False)
 
-print("========== Beginning simulation ==========")
-exit_event = m5.simulate()
-
+# ****************************** Run Simulation *****************************#
+print("\n==================== Invoking Simulation ====================")
 print(
-    "Exiting @ tick {} because {}".format(m5.curTick(), exit_event.getCause())
+    "HyperCube configuration:\n  - Shape: {}\n  - Operation mode: {}\n"
+    "  - Binary: {}\n".format(cube_shape, cube_op_mode, binary)
+)
+exit_event = m5.simulate()
+print(
+    "Exiting @ tick {} due to {}".format(m5.curTick(), exit_event.getCause())
 )

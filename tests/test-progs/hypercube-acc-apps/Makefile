@@ -4,7 +4,7 @@ LDFLAGS ?= -static
 RISCV_BIN ?= /opt/riscv/bin
 
 SRC_O0 = main.cc
-SRC_O3 = cpu_util.cc cpu_baseline.cc cpu_mapper.cc
+SRC_O3 = cpu_util.cc cpu_baseline.cc cpu_mapper.cc cli_util.cc
 OBJ = $(SRC_O0:.cc=.o) $(SRC_O3:.cc=.o)
 OBJ := $(OBJ:.cc=.o)
 EXE = bench
