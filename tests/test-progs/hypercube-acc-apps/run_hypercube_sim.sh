@@ -25,7 +25,7 @@ APP_DIR="$ROOT_DIR/tests/test-progs/hypercube-acc-apps"
 
 # Default configuration values
 ARCH="x86"
-SHAPE="3,3,3"
+SHAPE="8,10,12"
 MODE="vi"
 OUTDIR="$ROOT_DIR/m5out_hypercube"
 BUILD_APP=1
@@ -123,6 +123,7 @@ if [[ "$BUILD_APP" -eq 1 ]]; then
 fi
 
 # Run the gem5 simulation
+echo ""
 echo "[2/2] Running gem5"
 echo "  gem5      : $GEM5_BIN"
 echo "  config    : $CONFIG_SCRIPT"
@@ -130,6 +131,8 @@ echo "  binary    : $BINARY_PATH"
 echo "  cube shape: $SHAPE"
 echo "  cube mode : $MODE"
 echo "  outdir    : $OUTDIR"
+echo ""
+
 "$GEM5_BIN" \
   --outdir="$OUTDIR" \
   "$CONFIG_SCRIPT" \

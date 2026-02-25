@@ -129,7 +129,7 @@ callHyperCubeAcc(
   while (!hypercube_acc_ctrl[11]);
 }
 
-/********************** Core Operation Implementation **********************/
+/************** Matrix Multiplication Function Implementation **************/
 bool
 compMatmul(
   unsigned int mat_a_h,
@@ -160,52 +160,71 @@ compMatmul(
   // Initialize accelerator output with same values for accumulation
   mat_out_acc = mat_out_cpu;
 
-  // Instantiate CPU MatMul mapper
+  // Initialize CPU matmul mapper
   CpuMatMulMapper cpu_matmul_mapper(cube_shape, cube_op_mode, "inner", 0, 0);
+
   // Pad operand matrices
   cpu_matmul_mapper.padInputMatrix(mat_a, mat_b, pad_mat_a, pad_mat_b);
-  // Pad output matrix
+  // Get padded operand shapes
+  int pad_mat_a_h, pad_mat_a_w, pad_mat_b_h, pad_mat_b_w;
+  std::tie(pad_mat_a_h, pad_mat_a_w) =
+    cpu_matmul_mapper.getMatrixShape(pad_mat_a);
+  std::tie(pad_mat_b_h, pad_mat_b_w) =
+    cpu_matmul_mapper.getMatrixShape(pad_mat_b);
+
+  // Pad output matrices
   cpu_matmul_mapper.padOutputMatrix(
     pad_mat_a, pad_mat_b, mat_out_cpu, pad_mat_out_cpu);
+  cpu_matmul_mapper.padOutputMatrix(
+    pad_mat_a, pad_mat_b, mat_out_acc, pad_mat_out_acc);
+  // Get padded output shapes
+  int pad_mat_out_h, pad_mat_out_w;
+  std::tie(pad_mat_out_h, pad_mat_out_w) =
+    cpu_matmul_mapper.getMatrixShape(pad_mat_out_acc);
 
   // Allocate memory for output matrices
   float *mat_a_buff =
-    (float *) staticAlloc(mat_a_h * mat_a_w * sizeof(float));
+    (float *) staticAlloc(pad_mat_a_h * pad_mat_a_w * sizeof(float));
   float *mat_b_buff =
-    (float *) staticAlloc(mat_b_h * mat_b_w * sizeof(float));
+    (float *) staticAlloc(pad_mat_b_h * pad_mat_b_w * sizeof(float));
   float *mat_out_acc_buff =
-    (float *) staticAlloc(mat_a_h * mat_b_w * sizeof(float));
+    (float *) staticAlloc(pad_mat_out_h * pad_mat_out_w * sizeof(float));
 
   // Copy operand matrices to flat buffers for accelerator input
-  matrixToBuffer(mat_a, mat_a_buff, mat_a_h, mat_a_w);
-  matrixToBuffer(mat_b, mat_b_buff, mat_b_h, mat_b_w);
-  matrixToBuffer(mat_out_acc, mat_out_acc_buff, mat_a_h, mat_b_w);
+  matrixToBuffer(pad_mat_a, mat_a_buff, pad_mat_a_h, pad_mat_a_w);
+  matrixToBuffer(pad_mat_b, mat_b_buff, pad_mat_b_h, pad_mat_b_w);
+  matrixToBuffer(
+    pad_mat_out_acc, mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
 
   // Perform matrix multiplication on CPU for baseline output
-  baseMatmul(mat_a, mat_b, mat_out_cpu);
+  baseMatmulAcc(pad_mat_a, pad_mat_b, pad_mat_out_cpu);
 
   // Call HyperCube accelerator for matrix multiplication
   callHyperCubeAcc(
     mat_a_buff, mat_b_buff, mat_out_acc_buff,
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w, mat_a_h, mat_b_w,
+    pad_mat_a_h, pad_mat_a_w,
+    pad_mat_b_h, pad_mat_b_w,
+    pad_mat_out_h, pad_mat_out_w,
     MATMUL);
+
   // Convert accelerator output from flat buffer to 2D matrix format
-  mat_out_acc = bufferToMatrix(mat_out_acc_buff, mat_a_h, mat_b_w);
+  pad_mat_out_acc = bufferToMatrix(
+    mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
 
   // Compare the output from HyperCube accelerator with CPU baseline output
-  bool status = compareMatrices(mat_out_cpu, mat_out_acc);
+  bool status = compareMatrices(pad_mat_out_cpu, pad_mat_out_acc);
 
   // Print input and output matrices if enabled
   if (print_matrices)
   {
     printf("Matrix A:\n");
-    printMatrix2D(mat_a, mat_a_h, mat_a_w);
+    printMatrix2D(pad_mat_a, pad_mat_a_h, pad_mat_a_w);
     printf("Matrix B:\n");
-    printMatrix2D(mat_b, mat_b_h, mat_b_w);
+    printMatrix2D(pad_mat_b, pad_mat_b_h, pad_mat_b_w);
     printf("CPU Output Matrix:\n");
-    printMatrix2D(mat_out_cpu, mat_a_h, mat_b_w);
+    printMatrix2D(pad_mat_out_cpu, pad_mat_out_h, pad_mat_out_w);
     printf("Accelerator Output Matrix:\n");
-    printMatrix2D(mat_out_acc, mat_a_h, mat_b_w);
+    printMatrix2D(pad_mat_out_acc, pad_mat_out_h, pad_mat_out_w);
   }
 
   // Free allocated buffers
@@ -217,6 +236,7 @@ compMatmul(
   return status;
 }
 
+/***** Matrix Multiplication With Accumulation Function Implementation *****/
 bool
 compMatmulAcc(
   unsigned int mat_a_h,
@@ -228,7 +248,16 @@ compMatmulAcc(
   bool print_matrices=false)
 {
   // Declare operand matrices
-  std::vector<std::vector<float>> mat_a, mat_b, mat_out_cpu, mat_out_acc;
+  // Original operand matrices
+  std::vector<std::vector<float>> mat_a;
+  std::vector<std::vector<float>> mat_b;
+  std::vector<std::vector<float>> mat_out_cpu;
+  std::vector<std::vector<float>> mat_out_acc;
+  // Padded operand matrices
+  std::vector<std::vector<float>> pad_mat_a;
+  std::vector<std::vector<float>> pad_mat_b;
+  std::vector<std::vector<float>> pad_mat_out_cpu;
+  std::vector<std::vector<float>> pad_mat_out_acc;
 
   // Initialize operand matrices with random values
   initRandMatrix(mat_a, mat_a_h, mat_a_w);
@@ -237,44 +266,71 @@ compMatmulAcc(
   // Initialize accelerator output with same values for accumulation
   mat_out_acc = mat_out_cpu;
 
+  // Initialize CPU matmul mapper
+  CpuMatMulMapper cpu_matmul_mapper(cube_shape, cube_op_mode, "inner", 0, 0);
+
+  // Pad operand matrices
+  cpu_matmul_mapper.padInputMatrix(mat_a, mat_b, pad_mat_a, pad_mat_b);
+  // Get padded operand shapes
+  int pad_mat_a_h, pad_mat_a_w, pad_mat_b_h, pad_mat_b_w;
+  std::tie(pad_mat_a_h, pad_mat_a_w) =
+    cpu_matmul_mapper.getMatrixShape(pad_mat_a);
+  std::tie(pad_mat_b_h, pad_mat_b_w) =
+    cpu_matmul_mapper.getMatrixShape(pad_mat_b);
+
+  // Pad output matrices
+  cpu_matmul_mapper.padOutputMatrix(
+    pad_mat_a, pad_mat_b, mat_out_cpu, pad_mat_out_cpu);
+  cpu_matmul_mapper.padOutputMatrix(
+    pad_mat_a, pad_mat_b, mat_out_acc, pad_mat_out_acc);
+  // Get padded output shapes
+  int pad_mat_out_h, pad_mat_out_w;
+  std::tie(pad_mat_out_h, pad_mat_out_w) =
+    cpu_matmul_mapper.getMatrixShape(pad_mat_out_acc);
+
   // Allocate memory for output matrices
   float *mat_a_buff =
-    (float *) staticAlloc(mat_a_h * mat_a_w * sizeof(float));
+    (float *) staticAlloc(pad_mat_a_h * pad_mat_a_w * sizeof(float));
   float *mat_b_buff =
-    (float *) staticAlloc(mat_b_h * mat_b_w * sizeof(float));
+    (float *) staticAlloc(pad_mat_b_h * pad_mat_b_w * sizeof(float));
   float *mat_out_acc_buff =
-    (float *) staticAlloc(mat_a_h * mat_b_w * sizeof(float));
+    (float *) staticAlloc(pad_mat_out_h * pad_mat_out_w * sizeof(float));
 
   // Copy operand matrices to flat buffers for accelerator input
-  matrixToBuffer(mat_a, mat_a_buff, mat_a_h, mat_a_w);
-  matrixToBuffer(mat_b, mat_b_buff, mat_b_h, mat_b_w);
-  matrixToBuffer(mat_out_acc, mat_out_acc_buff, mat_a_h, mat_b_w);
+  matrixToBuffer(pad_mat_a, mat_a_buff, pad_mat_a_h, pad_mat_a_w);
+  matrixToBuffer(pad_mat_b, mat_b_buff, pad_mat_b_h, pad_mat_b_w);
+  matrixToBuffer(
+    pad_mat_out_acc, mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
 
   // Perform matrix multiplication on CPU for baseline output
-  baseMatmulAcc(mat_a, mat_b, mat_out_cpu);
+  baseMatmulAcc(pad_mat_a, pad_mat_b, pad_mat_out_cpu);
 
   // Call HyperCube accelerator for matrix multiplication
   callHyperCubeAcc(
     mat_a_buff, mat_b_buff, mat_out_acc_buff,
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w, mat_a_h, mat_b_w,
+    pad_mat_a_h, pad_mat_a_w,
+    pad_mat_b_h, pad_mat_b_w,
+    pad_mat_out_h, pad_mat_out_w,
     MATMUL_ACC);
+
   // Convert accelerator output from flat buffer to 2D matrix format
-  mat_out_acc = bufferToMatrix(mat_out_acc_buff, mat_a_h, mat_b_w);
+  pad_mat_out_acc = bufferToMatrix(
+    mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
 
   // Compare the output from HyperCube accelerator with CPU baseline output
-  bool status = compareMatrices(mat_out_cpu, mat_out_acc);
+  bool status = compareMatrices(pad_mat_out_cpu, pad_mat_out_acc);
 
   // Print input and output matrices if enabled
   if (print_matrices)
   {
     printf("Matrix A:\n");
-    printMatrix2D(mat_a, mat_a_h, mat_a_w);
+    printMatrix2D(pad_mat_a, pad_mat_a_h, pad_mat_a_w);
     printf("Matrix B:\n");
-    printMatrix2D(mat_b, mat_b_h, mat_b_w);
+    printMatrix2D(pad_mat_b, pad_mat_b_h, pad_mat_b_w);
     printf("CPU Output Matrix:\n");
-    printMatrix2D(mat_out_cpu, mat_a_h, mat_b_w);
+    printMatrix2D(pad_mat_out_cpu, pad_mat_out_h, pad_mat_out_w);
     printf("Accelerator Output Matrix:\n");
-    printMatrix2D(mat_out_acc, mat_a_h, mat_b_w);
+    printMatrix2D(pad_mat_out_acc, pad_mat_out_h, pad_mat_out_w);
   }
 
   // Free allocated buffers
@@ -303,12 +359,12 @@ main (int argc, char *argv[])
   std::string cube_op_mode = cli_args.cube_op_mode;
 
   // Set workload matrix dimensions
-  unsigned int mat_a_h = 3, mat_a_w = 3;
-  unsigned int mat_b_h = 3, mat_b_w = 3;
+  unsigned int mat_a_h = 4, mat_a_w = 6;
+  unsigned int mat_b_h = 6, mat_b_w = 8;
 
   // Run test suite for HyperCube accelerator
   printf("\n");
-  printf("==============================================================\n");
+  printf("======================= Test Results =========================\n");
   // Print HyperCube configuration
   printf("HyperCube configuration: \n");
   printf("  - Shape: (%d,%d,%d)\n  - Operation mode: %s\n",

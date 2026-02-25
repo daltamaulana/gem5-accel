@@ -42,13 +42,6 @@ class CpuMatMulMapper
     int padding;
 
     /**
-     * Returns matrix shape as (rows, cols).
-     * @param mat Input matrix.
-     */
-    std::tuple<int, int>
-    getMatrixShape(const std::vector<std::vector<float>> &mat);
-
-    /**
      * Returns pad size needed to make mat_dim divisible by cube_dim.
      * @param mat_dim Matrix dimension (rows or cols).
      * @param cube_dim Target cube dimension.
@@ -125,6 +118,13 @@ class CpuMatMulMapper
 
     /** Destroys the mapper. */
     ~CpuMatMulMapper();
+
+    /**
+     * Returns matrix shape as (rows, cols).
+     * @param mat Input matrix.
+     */
+    std::tuple<int, int>
+    getMatrixShape(const std::vector<std::vector<float>> &mat);
 
     /**
      * Pads input matrices A and B based on cube mode rules.
