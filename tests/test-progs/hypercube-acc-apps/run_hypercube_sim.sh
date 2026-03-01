@@ -8,13 +8,13 @@ helper()
   echo ""
   echo "Options:"
   echo "  --arch <x86|riscv>  Target ISA for gem5 and app build (default: x86)"
-  echo "  --shape <X,Y,Z>     Cube shape (default: 3,3,3)"
-  echo "  --mode <vi|vw|vo>   Cube operation mode (default: vi)"
-  echo "  --gem5-bin <path>   Path to gem5 binary (default: build/<ARCH>/gem5.opt)"
-  echo "  --binary <path>     Guest test binary path (default: tests/test-progs/hypercube-acc-apps/bench)"
-  echo "  --outdir <path>     gem5 output directory (default: m5out_hypercube)"
-  echo "  --no-build          Skip rebuilding the test app"
-  echo "  -h, --help          Show this help"
+  echo "  --cube-shape <X,Y,Z> Cube shape (default: 3,3,3)"
+  echo "  --op-mode <vi|vw|vo> Cube operation mode (default: vi)"
+  echo "  --gem5-bin <path>    Path to gem5 binary (default: build/<ARCH>/gem5.opt)"
+  echo "  --binary <path>      Guest test binary path (default: tests/test-progs/hypercube-acc-apps/bench)"
+  echo "  --outdir <path>      gem5 output directory (default: m5out_hypercube)"
+  echo "  --no-build           Skip rebuilding the test app"
+  echo "  -h, --help           Show this help"
 }
 
 #*************************** Basic Configurations **************************#
@@ -25,8 +25,9 @@ APP_DIR="$ROOT_DIR/tests/test-progs/hypercube-acc-apps"
 
 # Default configuration values
 ARCH="x86"
-SHAPE="8,10,12"
-MODE="vi"
+SHAPE="2,3,4"
+MODE="vw"
+TILING="row-wise"
 OUTDIR="$ROOT_DIR/m5out_hypercube"
 BUILD_APP=1
 GEM5_BIN=""
@@ -40,11 +41,11 @@ while [[ $# -gt 0 ]]; do
       ARCH="$2"
       shift 2
       ;;
-    --shape)
+    --cube-shape)
       SHAPE="$2"
       shift 2
       ;;
-    --mode)
+    --op-mode)
       MODE="$2"
       shift 2
       ;;
@@ -84,12 +85,18 @@ if [[ "$ARCH" != "riscv" && "$ARCH" != "x86" ]]; then
 fi
 # Cube shape
 if [[ ! "$SHAPE" =~ ^[0-9]+,[0-9]+,[0-9]+$ ]]; then
-  echo "Error: --shape must match X,Y,Z with positive integers" >&2
+  echo "Error: --cube-shape must match X,Y,Z with positive integers" >&2
   exit 1
 fi
 # Cube operation mode
 if [[ "$MODE" != "vi" && "$MODE" != "vw" && "$MODE" != "vo" ]]; then
-  echo "Error: --mode must be one of vi, vw, vo" >&2
+  echo "Error: --op-mode must be one of vi, vw, vo" >&2
+  exit 1
+fi
+# Tiling scheme
+if [[ "$TILING" != "inner" && "$TILING" != "outer" &&
+  "$TILING" != "row-wise" ]]; then
+  echo "Error: --tiling-scheme must be one of inner, outer, row-wise" >&2
   exit 1
 fi
 # Gem5 binary
@@ -130,12 +137,15 @@ echo "  config    : $CONFIG_SCRIPT"
 echo "  binary    : $BINARY_PATH"
 echo "  cube shape: $SHAPE"
 echo "  cube mode : $MODE"
+echo "  tiling    : $TILING"
 echo "  outdir    : $OUTDIR"
 echo ""
 
 "$GEM5_BIN" \
   --outdir="$OUTDIR" \
+  --debug-flags=HyperCubeComp \
   "$CONFIG_SCRIPT" \
   --binary "$BINARY_PATH" \
   --cube-shape "$SHAPE" \
-  --cube-op-mode "$MODE"
+  --cube-op-mode "$MODE" \
+  --tiling-scheme "$TILING"

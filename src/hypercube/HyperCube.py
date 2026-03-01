@@ -41,6 +41,15 @@ class HyperCube(ClockedObject):
         "vi", "Operating mode of the cube (vi, vw, vo)"
     )
 
+    # Cube tiling scheme
+    # There are three tiling scheme:
+    # 1. Inner product ('inner')
+    # 2. Outer product ('outer')
+    # 3. Row-wise product ('row-wise')
+    tiling_scheme = Param.String(
+        "inner", "Tiling scheme for matmul (inner, outer, row-wise)"
+    )
+
     # Compute latency in cycles
     # This is the latency for each cell to compute multiply-add operation
     cell_compute_latency = Param.Int(

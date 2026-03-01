@@ -3,6 +3,7 @@ Import('*')
 SimObject('HyperCubeAcc.py', sim_objects=['HyperCubeAcc'])
 
 Source('hypercube_acc.cc')
+Source('hypercube_mapper.cc')
 
 DebugFlag(
     'HyperCubeSys',

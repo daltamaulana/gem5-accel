@@ -34,6 +34,9 @@ def parse_args():
     parser.add_argument("--binary")
     parser.add_argument("--cube-shape")
     parser.add_argument("--cube-op-mode", choices=["vi", "vw", "vo"])
+    parser.add_argument(
+        "--tiling-scheme", choices=["inner", "outer", "row-wise"]
+    )
     args = parser.parse_args()
 
     # Validate and parse arguments
@@ -60,12 +63,12 @@ def parse_args():
         cube_shape = (3, 3, 3)
 
     # Return parsed arguments and cube shape
-    return cube_shape, args.cube_op_mode, args.binary
+    return cube_shape, args.cube_op_mode, args.tiling_scheme, args.binary
 
 
 # *************************** System Configuration **************************#
 # Parse command line arguments and get binary to run
-cube_shape, cube_op_mode, binary = parse_args()
+cube_shape, cube_op_mode, tiling_scheme, binary = parse_args()
 
 # Simulation system
 system = System()
@@ -90,6 +93,7 @@ system.hypercube_acc = HyperCubeAcc(
     max_reqs=64,
     cube_shape=cube_shape,
     cube_op_mode=cube_op_mode,
+    tiling_scheme=tiling_scheme,
     cell_compute_latency=1,
 )
 

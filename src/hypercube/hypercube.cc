@@ -132,6 +132,16 @@ namespace gem5 {
     // Set cube shape
     cubeShape = std::make_tuple(x_shape, y_shape, z_shape);
 
+    // Get cube tiling scheme
+    std::string tiling_scheme = params.tiling_scheme;
+    // Validate cube tiling scheme
+    if ((tiling_scheme != "inner") && (tiling_scheme != "outer")
+      && (tiling_scheme != "row-wise")) {
+      panic("Invalid cube tiling scheme: %s", tiling_scheme.c_str());
+    }
+    // Set cube tiling scheme
+    tilingScheme = tiling_scheme;
+
     // Construct compute cell array (indexing: [z][y][x])
     for (int z = 0; z < z_shape; z++) {
       // Create temporary cell array for y dimension
@@ -290,6 +300,13 @@ namespace gem5 {
   HyperCube::getCubeOpMode()
   {
     return cubeOpMode;
+  }
+
+  /******************* HyperCube Get Tiling Scheme Method ******************/
+  std::string
+  HyperCube::getTilingScheme()
+  {
+    return tilingScheme;
   }
 
   /******************** HyperCube Get Cube Output Method *******************/

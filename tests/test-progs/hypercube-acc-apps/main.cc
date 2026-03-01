@@ -359,8 +359,8 @@ main (int argc, char *argv[])
   std::string cube_op_mode = cli_args.cube_op_mode;
 
   // Set workload matrix dimensions
-  unsigned int mat_a_h = 4, mat_a_w = 6;
-  unsigned int mat_b_h = 6, mat_b_w = 8;
+  unsigned int mat_a_h = 7, mat_a_w = 8;
+  unsigned int mat_b_h = 8, mat_b_w = 9;
 
   // Run test suite for HyperCube accelerator
   printf("\n");

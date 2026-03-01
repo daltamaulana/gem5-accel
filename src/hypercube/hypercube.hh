@@ -115,6 +115,8 @@ namespace gem5 {
       std::string cubeOpMode;
       // Compute cube shape (x, y, z)
       std::tuple<int, int, int> cubeShape;
+      // Compute cube tiling scheme
+      std::string tilingScheme;
       // Compute cube cells
       std::vector<std::vector<std::vector<ComputeCell>>> computeCell;
 
@@ -165,6 +167,13 @@ namespace gem5 {
        */
       std::string
       getCubeOpMode();
+
+      /**
+       * Get HyperCube tiling scheme.
+       * @return HyperCube tiling scheme.
+       */
+      std::string
+      getTilingScheme();
 
       /**
        * Get HyperCube output value based on the compute cell state and

@@ -18,6 +18,7 @@
 
 /**************************** Include Libraries ****************************/
 #include "hypercube_acc/hypercube_acc.hh"
+#include "hypercube_acc/hypercube_mapper.hh"
 
 namespace gem5
 {
@@ -124,7 +125,22 @@ namespace gem5
   HyperCubeAcc::HyperCubeAcc(const HyperCubeAccParams &params) :
     NDP(params), hypercube(params.hypercube)
   {
-
+    // Print debug message
+    DPRINTF(HyperCubeComp,
+      "Constructing HyperCubeAcc with the following parameters:\n");
+    // Cube shape
+    int cube_x, cube_y, cube_z;
+    std::tie(cube_x, cube_y, cube_z) = hypercube->getCubeShape();
+    DPRINTF(HyperCubeComp,
+      " - Cube Shape: (%d, %d, %d)\n", cube_x, cube_y, cube_z);
+    // Cube operating mode
+    std::string cube_op_mode = hypercube->getCubeOpMode();
+    DPRINTF(HyperCubeComp,
+      " - Cube Operating Mode: %s\n", cube_op_mode.c_str());
+    // Cube tiling scheme
+    std::string tiling_scheme = hypercube->getTilingScheme();
+    DPRINTF(HyperCubeComp,
+      " - Tiling Scheme: %s\n", tiling_scheme.c_str());
   }
 
   /********************** HyperCubeAcc Read PI Method **********************/
@@ -376,7 +392,7 @@ namespace gem5
       bufferToMatrix(mat_a, r_op_a_h, r_op_a_w);
     std::vector<std::vector<float>> val_b =
       bufferToMatrix(mat_b, r_op_b_h, r_op_b_w);
-    std::vector<std::vector<float>> val_c =
+    std::vector<std::vector<float>> val_out =
       bufferToMatrix(mat_out, r_op_out_h, r_op_out_w);
 
     // Convert flat utilization mask to 2D matrix
@@ -384,14 +400,87 @@ namespace gem5
       bufferToMatrix(mask_a, r_op_a_h, r_op_a_w);
     std::vector<std::vector<float>> util_b =
       bufferToMatrix(mask_b, r_op_b_h, r_op_b_w);
-    std::vector<std::vector<float>> util_c =
+    std::vector<std::vector<float>> util_out =
       bufferToMatrix(mask_out, r_op_out_h, r_op_out_w);
 
-    // Run one HyperCube compute cycle
-    hypercube->runCycle(val_a, val_b, val_c, util_a, util_b, util_c);
+    // Get accelerator configuration from the HyperCube compute unit
+    std::tuple<int, int, int> cube_shape = hypercube->getCubeShape();
+    std::string cube_op_mode = hypercube->getCubeOpMode();
+    std::string tiling_scheme = hypercube->getTilingScheme();
 
-    // Get output matrix from HyperCube and convert to flat buffer
-    std::vector<std::vector<float>> val_out = hypercube->getCubeOutput();
+    // Initialize matrix multiplication mapper
+    AccMatMulMapper matmul_mapper(cube_shape, cube_op_mode, tiling_scheme);
+
+    // Create mapping plan for the matrix multiplication operation
+    // TODO: Update the number of groups based on the actual mapping strategy
+    AccMapperPlan matmul_plan = matmul_mapper.createOpPlan(
+      std::make_tuple(r_op_a_h, r_op_a_w),
+      std::make_tuple(r_op_b_h, r_op_b_w),
+      std::make_tuple(1, 1, 1));
+
+    // Run the tiled matrix multiplication based on the mapping plan
+    // Get loop bounds from the mapping plan
+    int ii, jj, kk, ll, mm, nn;
+    std::tie(ii, jj, kk, ll, mm, nn) = matmul_plan.loopBounds;
+    // Iterate through the tiled matrix multiplication loop
+    for (int i = 0; i < ii; i++)
+    {
+      for (int j = 0; j < jj; j++)
+      {
+        for (int k = 0; k < kk; k++)
+        {
+          for (int l = 0; l < ll; l++)
+          {
+            for (int m = 0; m < mm; m++)
+            {
+              for (int n = 0; n < nn; n++)
+              {
+                // Get current loop indices
+                std::tuple<int, int, int, int, int, int> loop_idx =
+                  std::make_tuple(i, j, k, l, m, n);
+
+                // Get tile indices for the current loop iteration
+                MatTileBounds tile_a_idx, tile_b_idx, tile_out_idx;
+                std::tuple<MatTileBounds, MatTileBounds, MatTileBounds>
+                  tile_idx = matmul_mapper.getTileIdx(matmul_plan, loop_idx);
+                std::tie(tile_a_idx, tile_b_idx, tile_out_idx) = tile_idx;
+
+                // Get tile value for matrices A, B, and C (output)
+                std::vector<std::vector<float>> val_tile_a =
+                  matmul_mapper.getTileData(val_a, tile_a_idx);
+                std::vector<std::vector<float>> val_tile_b =
+                  matmul_mapper.getTileData(val_b, tile_b_idx);
+                std::vector<std::vector<float>> val_tile_out =
+                  matmul_mapper.getTileData(val_out, tile_out_idx);
+
+                // Get tile utilization mask for matrices A, B, and C (output)
+                // REVIEW: Do we need to update the util matrix each iteration?
+                std::vector<std::vector<float>> util_tile_a =
+                  matmul_mapper.getTileData(util_a, tile_a_idx);
+                std::vector<std::vector<float>> util_tile_b =
+                  matmul_mapper.getTileData(util_b, tile_b_idx);
+                std::vector<std::vector<float>> util_tile_out =
+                  matmul_mapper.getTileData(util_out, tile_out_idx);
+
+                // Run the HyperCube compute cell for the current tile
+                hypercube->runCycle(val_tile_a, val_tile_b, val_tile_out,
+                  util_tile_a, util_tile_b, util_tile_out);
+
+                // Get output tile from compute cell
+                std::vector<std::vector<float>> val_tile_out_new =
+                  hypercube->getCubeOutput();
+
+                // Update output tile value in the output matrix
+                matmul_mapper.updateTileData(
+                  val_out, tile_out_idx, val_tile_out_new);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Convert the output 2D matrix back to flat buffer
     matrixToBuffer(val_out, mat_out, r_op_out_h, r_op_out_w);
 
     // Update output mask based on output matrix value
