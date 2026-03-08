@@ -25,8 +25,8 @@ APP_DIR="$ROOT_DIR/tests/test-progs/hypercube-acc-apps"
 
 # Default configuration values
 ARCH="x86"
-SHAPE="2,3,4"
-MODE="vw"
+SHAPE="30,30,30"
+MODE="vi"
 TILING="row-wise"
 OUTDIR="$ROOT_DIR/m5out_hypercube"
 BUILD_APP=1
@@ -143,7 +143,6 @@ echo ""
 
 "$GEM5_BIN" \
   --outdir="$OUTDIR" \
-  --debug-flags=HyperCubeComp \
   "$CONFIG_SCRIPT" \
   --binary "$BINARY_PATH" \
   --cube-shape "$SHAPE" \

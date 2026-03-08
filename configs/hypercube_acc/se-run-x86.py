@@ -163,6 +163,8 @@ process.cmd = [
     str(cube_shape[0]) + "," + str(cube_shape[1]) + "," + str(cube_shape[2]),
     "--cube-op-mode",
     cube_op_mode,
+    "--tiling-scheme",
+    tiling_scheme,
 ]
 
 # Set the cpu to use the process as its workload and create thread contexts
@@ -182,7 +184,9 @@ system.cpu.workload[0].map(0x40000000, 0x40000000, 0x40000000, cacheable=False)
 print("\n==================== Invoking Simulation ====================")
 print(
     "HyperCube configuration:\n  - Shape: {}\n  - Operation mode: {}\n"
-    "  - Binary: {}\n".format(cube_shape, cube_op_mode, binary)
+    "  - Tiling scheme: {}\n  - Binary: {}\n".format(
+        cube_shape, cube_op_mode, tiling_scheme, binary
+    )
 )
 exit_event = m5.simulate()
 print(

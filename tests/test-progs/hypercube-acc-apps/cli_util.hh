@@ -29,6 +29,7 @@ typedef struct
   // Arguments related to HyperCube configuration
   std::tuple<int, int, int> cube_shape;
   std::string cube_op_mode;
+  std::string tiling_scheme;
 } CLIArgs;
 
 /*************************** Function Declaration **************************/

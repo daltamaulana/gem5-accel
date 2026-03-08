@@ -46,22 +46,24 @@ parseCLIArgs(int argc, char *argv[])
     std::string arg = argv[i];
 
     // Assign value to variable based on the argument
+    // Case 1: --cube-shape
     if (arg == "--cube-shape")
     {
-      // Case 1: --cube-shape
       if ((i + 1) < argc)
       {
         // Get the shape string and parse it
         std::string shape_str = argv[i + 1];
         cli_args.cube_shape = parseCubeShape(shape_str);
-      } else
+      }
+      else
       {
         throw std::invalid_argument(
           "Missing value for --cube-shape.");
       }
-    } else if (arg == "--cube-op-mode")
+    }
+    // Case 2: --cube-op-mode
+    else if (arg == "--cube-op-mode")
     {
-      // Case 2: --cube-op-mode
       if ((i + 1) < argc)
       {
         // Get the operation mode and check if it is valid
@@ -76,19 +78,47 @@ parseCLIArgs(int argc, char *argv[])
         }
         // Assign the operation mode to the variable
         cli_args.cube_op_mode = op_mode_str;
-      } else
+      }
+      else
       {
         throw std::invalid_argument(
           "Missing value for --cube-op-mode.");
       }
-    } else if (arg == "--help" || arg == "-h")
+    }
+    // Case 3: --tiling-scheme
+    else if (arg == "--tiling-scheme")
     {
-      // Case 3: --help or -h
+      if ((i + 1) < argc)
+      {
+        // Get the tiling scheme and check if it is valid
+        std::string tiling_scheme = argv[i + 1];
+        if (
+          (tiling_scheme != "inner") &&
+          (tiling_scheme != "outer") &&
+          (tiling_scheme != "row-wise"))
+        {
+          throw std::invalid_argument(
+            "Invalid tiling scheme: " + tiling_scheme +
+            " (should be inner, outer, or row-wise)");
+        }
+        // Assign the tiling scheme to the variable
+        cli_args.tiling_scheme = tiling_scheme;
+      }
+      else
+      {
+        throw std::invalid_argument(
+          "Missing value for --tiling-scheme.");
+      }
+    }
+    // Case 4: --help or -h
+    else if (arg == "--help" || arg == "-h")
+    {
       printHelp(argv[0]);
       exit(0);
-    } else
+    }
+    // Case 5: Unknown argument
+    else
     {
-      // Case 4: Unknown argument
       throw std::invalid_argument(
         "Unknown argument: " + arg);
     }
@@ -108,12 +138,14 @@ parseCubeShape(const std::string &shape_str)
 
   // Validate input format
   // Should have exactly two commas
-  if ((first_sep == std::string::npos) || (second_sep == std::string::npos)) {
+  if ((first_sep == std::string::npos) || (second_sep == std::string::npos))
+  {
     throw std::invalid_argument(
       "Invalid cube shape: " + shape_str + " (should be in format X,Y,Z)");
   }
   // Should not have any other commas after the second one
-  if (shape_str.find(',', second_sep + 1) != std::string::npos) {
+  if (shape_str.find(',', second_sep + 1) != std::string::npos)
+  {
     throw std::invalid_argument(
       "Invalid cube shape: " + shape_str + " (should be in format X,Y,Z)");
   }
@@ -128,17 +160,20 @@ parseCubeShape(const std::string &shape_str)
   // Convert the x, y, and z values from strings to integers
   char *end_ptr = nullptr;
   int x = std::strtol(x_str.c_str(), &end_ptr, 10);
-  if (*end_ptr != '\0') {
+  if (*end_ptr != '\0')
+  {
     throw std::invalid_argument(
       "Invalid cube shape: " + shape_str + " (X value is invalid)");
   }
   int y = std::strtol(y_str.c_str(), &end_ptr, 10);
-  if (*end_ptr != '\0') {
+  if (*end_ptr != '\0')
+  {
     throw std::invalid_argument(
       "Invalid cube shape: " + shape_str + " (Y value is invalid)");
   }
   int z = std::strtol(z_str.c_str(), &end_ptr, 10);
-  if (*end_ptr != '\0') {
+  if (*end_ptr != '\0')
+  {
     throw std::invalid_argument(
       "Invalid cube shape: " + shape_str + " (Z value is invalid)");
   }
