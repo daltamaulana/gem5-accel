@@ -87,38 +87,35 @@ typedef enum Opcode_
 // Define function to call HyperCube with given operands and opcode
 void
 callHyperCubeAcc(
-  float *op_a, // Pointer to operand A matrix
-  float *op_b, // Pointer to operand B matrix
-  float *op_out, // Pointer to output matrix
-  unsigned int op_a_h, // Height of operand A matrix
-  unsigned int op_a_w, // Width of operand A matrix
-  unsigned int op_b_h, // Height of operand B matrix
-  unsigned int op_b_w, // Width of operand B matrix
-  unsigned int op_out_h, // Height of output matrix
-  unsigned int op_out_w, // Width of output matrix
+  float *mat_a, // Pointer to operand A matrix
+  float *mat_b, // Pointer to operand B matrix
+  float *mat_out, // Pointer to output matrix
+  Matrix2dShape mat_a_shape, // Shape of operand A matrix
+  Matrix2dShape mat_b_shape, // Shape of operand B matrix
+  Matrix2dShape mat_out_shape, // Shape of output matrix
   Opcode opcode) // Operation code for the accelerator
 {
   // Get pointer to HyperCube accelerator control register
   uint64_t *hypercube_acc_ctrl = (uint64_t *) HYPERCUBE_ACC_CTRL_ADDR;
 
   // Write operand A address to control register
-  hypercube_acc_ctrl[0] = (uint64_t) op_a;
+  hypercube_acc_ctrl[0] = (uint64_t) mat_a;
   // Write operand B address to control register
-  hypercube_acc_ctrl[1] = (uint64_t) op_b;
+  hypercube_acc_ctrl[1] = (uint64_t) mat_b;
   // Write output address to control register
-  hypercube_acc_ctrl[2] = (uint64_t) op_out;
+  hypercube_acc_ctrl[2] = (uint64_t) mat_out;
   // Write operand A height to control register
-  hypercube_acc_ctrl[3] = (uint64_t) op_a_h;
+  hypercube_acc_ctrl[3] = (uint64_t) mat_a_shape.h;
   // Write operand A width to control register
-  hypercube_acc_ctrl[4] = (uint64_t) op_a_w;
+  hypercube_acc_ctrl[4] = (uint64_t) mat_a_shape.w;
   // Write operand B height to control register
-  hypercube_acc_ctrl[5] = (uint64_t) op_b_h;
+  hypercube_acc_ctrl[5] = (uint64_t) mat_b_shape.h;
   // Write operand B width to control register
-  hypercube_acc_ctrl[6] = (uint64_t) op_b_w;
+  hypercube_acc_ctrl[6] = (uint64_t) mat_b_shape.w;
   // Write output height to control register
-  hypercube_acc_ctrl[7] = (uint64_t) op_out_h;
+  hypercube_acc_ctrl[7] = (uint64_t) mat_out_shape.h;
   // Write output width to control register
-  hypercube_acc_ctrl[8] = (uint64_t) op_out_w;
+  hypercube_acc_ctrl[8] = (uint64_t) mat_out_shape.w;
   // Write operation code to control register
   hypercube_acc_ctrl[9] = (uint64_t) opcode;
 
@@ -130,217 +127,441 @@ callHyperCubeAcc(
 }
 
 /************** Matrix Multiplication Function Implementation **************/
-bool
+Result<>
 compMatmul(
-  unsigned int mat_a_h,
-  unsigned int mat_a_w,
-  unsigned int mat_b_h,
-  unsigned int mat_b_w,
+  Matrix2dShape mat_a_shape,
+  Matrix2dShape mat_b_shape,
   std::tuple<int, int, int> cube_shape,
   std::string cube_op_mode,
+  std::string tiling_scheme,
   bool print_matrices=false)
 {
   // Declare operand matrices
   // Original operand matrices
-  std::vector<std::vector<float>> mat_a;
-  std::vector<std::vector<float>> mat_b;
-  std::vector<std::vector<float>> mat_out_cpu;
-  std::vector<std::vector<float>> mat_out_acc;
+  Matrix2d mat_a;
+  Matrix2d mat_b;
+  Matrix2d mat_out_cpu;
+  Matrix2d mat_out_acc;
   // Padded operand matrices
-  std::vector<std::vector<float>> pad_mat_a;
-  std::vector<std::vector<float>> pad_mat_b;
-  std::vector<std::vector<float>> pad_mat_out_cpu;
-  std::vector<std::vector<float>> pad_mat_out_acc;
+  Matrix2d pad_mat_a;
+  Matrix2d pad_mat_b;
+  Matrix2d pad_mat_out_cpu;
+  Matrix2d pad_mat_out_acc;
 
   // Initialize operand matrices with random values
-  initRandMatrix(mat_a, mat_a_h, mat_a_w);
-  initRandMatrix(mat_b, mat_b_h, mat_b_w);
+  CALL_FUNC(
+    initRandMatrix2d(mat_a, mat_a_shape),
+    nullptr);
+  CALL_FUNC(
+    initRandMatrix2d(mat_b, mat_b_shape),
+    nullptr);
   // Initialize output matrix with 0 values
-  initMatrix(mat_out_cpu, mat_a_h, mat_b_w, 0.0f);
-  // Initialize accelerator output with same values for accumulation
-  mat_out_acc = mat_out_cpu;
+  Matrix2dShape mat_out_shape = {mat_a_shape.h, mat_b_shape.w};
+  CALL_FUNC(
+    initMatrix2d(mat_out_cpu, mat_out_shape, 0.0f),
+    nullptr);
+  CALL_FUNC(
+    initMatrix2d(mat_out_acc, mat_out_shape, 0.0f),
+    nullptr);
 
   // Initialize CPU matmul mapper
-  CpuMatMulMapper cpu_matmul_mapper(cube_shape, cube_op_mode, "inner", 0, 0);
+  CpuMatMulMapper cpu_matmul_mapper(cube_shape, cube_op_mode, tiling_scheme);
 
-  // Pad operand matrices
-  cpu_matmul_mapper.padInputMatrix(mat_a, mat_b, pad_mat_a, pad_mat_b);
-  // Get padded operand shapes
-  int pad_mat_a_h, pad_mat_a_w, pad_mat_b_h, pad_mat_b_w;
-  std::tie(pad_mat_a_h, pad_mat_a_w) =
-    cpu_matmul_mapper.getMatrixShape(pad_mat_a);
-  std::tie(pad_mat_b_h, pad_mat_b_w) =
-    cpu_matmul_mapper.getMatrixShape(pad_mat_b);
+  // Pad matrices
+  CALL_FUNC(
+    cpu_matmul_mapper.padInputMatrix(mat_a, mat_b, pad_mat_a, pad_mat_b),
+    nullptr);
+  CALL_FUNC(
+    cpu_matmul_mapper.padOutputMatrix(
+      pad_mat_a, pad_mat_b, mat_out_cpu, pad_mat_out_cpu),
+    nullptr);
+  CALL_FUNC(
+    cpu_matmul_mapper.padOutputMatrix(
+      pad_mat_a, pad_mat_b, mat_out_acc, pad_mat_out_acc),
+    nullptr);
 
-  // Pad output matrices
-  cpu_matmul_mapper.padOutputMatrix(
-    pad_mat_a, pad_mat_b, mat_out_cpu, pad_mat_out_cpu);
-  cpu_matmul_mapper.padOutputMatrix(
-    pad_mat_a, pad_mat_b, mat_out_acc, pad_mat_out_acc);
-  // Get padded output shapes
-  int pad_mat_out_h, pad_mat_out_w;
-  std::tie(pad_mat_out_h, pad_mat_out_w) =
-    cpu_matmul_mapper.getMatrixShape(pad_mat_out_acc);
+  // Get padded matrix shapes
+  Matrix2dShape pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape;
+  CALL_FUNC(
+    cpu_matmul_mapper.getMatrix2dShape(pad_mat_a),
+    &pad_mat_a_shape);
+  CALL_FUNC(
+    cpu_matmul_mapper.getMatrix2dShape(pad_mat_b),
+    &pad_mat_b_shape);
+  CALL_FUNC(
+    cpu_matmul_mapper.getMatrix2dShape(pad_mat_out_acc),
+    &pad_mat_out_shape);
+
+  // Validate input and output matrices
+  // Need to check both original and padded matrix shapes.
+  // Original shapes checking ensures the actual workload dimensions are valid.
+  // While padded shapes checking ensures the correctness of the padding.
+  CALL_FUNC(
+    checkMatmulOps(mat_a_shape, mat_b_shape, mat_out_shape),
+    nullptr);
+  CALL_FUNC(
+    checkMatmulOps(pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape),
+    nullptr);
 
   // Allocate memory for output matrices
-  float *mat_a_buff =
-    (float *) staticAlloc(pad_mat_a_h * pad_mat_a_w * sizeof(float));
-  float *mat_b_buff =
-    (float *) staticAlloc(pad_mat_b_h * pad_mat_b_w * sizeof(float));
-  float *mat_out_acc_buff =
-    (float *) staticAlloc(pad_mat_out_h * pad_mat_out_w * sizeof(float));
+  float *pad_mat_a_buff =
+    (float *) staticAlloc(
+      pad_mat_a_shape.h * pad_mat_a_shape.w * sizeof(float));
+  float *pad_mat_b_buff =
+    (float *) staticAlloc(
+      pad_mat_b_shape.h * pad_mat_b_shape.w * sizeof(float));
+  float *pad_mat_out_acc_buff =
+    (float *) staticAlloc(
+      pad_mat_out_shape.h * pad_mat_out_shape.w * sizeof(float));
 
   // Copy operand matrices to flat buffers for accelerator input
-  matrixToBuffer(pad_mat_a, mat_a_buff, pad_mat_a_h, pad_mat_a_w);
-  matrixToBuffer(pad_mat_b, mat_b_buff, pad_mat_b_h, pad_mat_b_w);
-  matrixToBuffer(
-    pad_mat_out_acc, mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
+  CALL_FUNC(
+    matrix2dToBuffer(pad_mat_a, pad_mat_a_buff, pad_mat_a_shape),
+    nullptr);
+  CALL_FUNC(
+    matrix2dToBuffer(pad_mat_b, pad_mat_b_buff, pad_mat_b_shape),
+    nullptr);
+  CALL_FUNC(
+    matrix2dToBuffer(pad_mat_out_acc, pad_mat_out_acc_buff, pad_mat_out_shape),
+    nullptr);
 
   // Perform matrix multiplication on CPU for baseline output
-  baseMatmulAcc(pad_mat_a, pad_mat_b, pad_mat_out_cpu);
+  baseMatmul(
+    pad_mat_a, pad_mat_b, pad_mat_out_cpu,
+    pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape);
 
   // Call HyperCube accelerator for matrix multiplication
   callHyperCubeAcc(
-    mat_a_buff, mat_b_buff, mat_out_acc_buff,
-    pad_mat_a_h, pad_mat_a_w,
-    pad_mat_b_h, pad_mat_b_w,
-    pad_mat_out_h, pad_mat_out_w,
+    pad_mat_a_buff, pad_mat_b_buff, pad_mat_out_acc_buff,
+    pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape,
     MATMUL);
 
   // Convert accelerator output from flat buffer to 2D matrix format
-  pad_mat_out_acc = bufferToMatrix(
-    mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
+  CALL_FUNC(
+    bufferToMatrix2d(pad_mat_out_acc_buff, pad_mat_out_acc, pad_mat_out_shape),
+    nullptr);
 
   // Compare the output from HyperCube accelerator with CPU baseline output
-  bool status = compareMatrices(pad_mat_out_cpu, pad_mat_out_acc);
+  CALL_FUNC(
+    compareMatrices2d(pad_mat_out_cpu, pad_mat_out_acc),
+    nullptr);
 
   // Print input and output matrices if enabled
   if (print_matrices)
   {
     printf("Matrix A:\n");
-    printMatrix2D(pad_mat_a, pad_mat_a_h, pad_mat_a_w);
+    printMatrix2d(pad_mat_a, pad_mat_a_shape);
     printf("Matrix B:\n");
-    printMatrix2D(pad_mat_b, pad_mat_b_h, pad_mat_b_w);
+    printMatrix2d(pad_mat_b, pad_mat_b_shape);
     printf("CPU Output Matrix:\n");
-    printMatrix2D(pad_mat_out_cpu, pad_mat_out_h, pad_mat_out_w);
+    printMatrix2d(pad_mat_out_cpu, pad_mat_out_shape);
     printf("Accelerator Output Matrix:\n");
-    printMatrix2D(pad_mat_out_acc, pad_mat_out_h, pad_mat_out_w);
+    printMatrix2d(pad_mat_out_acc, pad_mat_out_shape);
   }
 
   // Free allocated buffers
-  staticFree(mat_a_buff);
-  staticFree(mat_b_buff);
-  staticFree(mat_out_acc_buff);
+  staticFree(pad_mat_a_buff);
+  staticFree(pad_mat_b_buff);
+  staticFree(pad_mat_out_acc_buff);
 
   // Return the comparison status (true if outputs match, false otherwise)
-  return status;
+  return Result<>::Ok();
 }
 
 /***** Matrix Multiplication With Accumulation Function Implementation *****/
-bool
+Result<>
 compMatmulAcc(
-  unsigned int mat_a_h,
-  unsigned int mat_a_w,
-  unsigned int mat_b_h,
-  unsigned int mat_b_w,
+  Matrix2dShape mat_a_shape,
+  Matrix2dShape mat_b_shape,
   std::tuple<int, int, int> cube_shape,
   std::string cube_op_mode,
+  std::string tiling_scheme,
   bool print_matrices=false)
 {
   // Declare operand matrices
   // Original operand matrices
-  std::vector<std::vector<float>> mat_a;
-  std::vector<std::vector<float>> mat_b;
-  std::vector<std::vector<float>> mat_out_cpu;
-  std::vector<std::vector<float>> mat_out_acc;
+  Matrix2d mat_a;
+  Matrix2d mat_b;
+  Matrix2d mat_out_cpu;
+  Matrix2d mat_out_acc;
   // Padded operand matrices
-  std::vector<std::vector<float>> pad_mat_a;
-  std::vector<std::vector<float>> pad_mat_b;
-  std::vector<std::vector<float>> pad_mat_out_cpu;
-  std::vector<std::vector<float>> pad_mat_out_acc;
+  Matrix2d pad_mat_a;
+  Matrix2d pad_mat_b;
+  Matrix2d pad_mat_out_cpu;
+  Matrix2d pad_mat_out_acc;
 
   // Initialize operand matrices with random values
-  initRandMatrix(mat_a, mat_a_h, mat_a_w);
-  initRandMatrix(mat_b, mat_b_h, mat_b_w);
-  initRandMatrix(mat_out_cpu, mat_a_h, mat_b_w);
+  CALL_FUNC(
+    initRandMatrix2d(mat_a, mat_a_shape),
+    nullptr);
+  CALL_FUNC(
+    initRandMatrix2d(mat_b, mat_b_shape),
+    nullptr);
+  // Initialize output matrix with random values for accumulation
+  Matrix2dShape mat_out_shape = {mat_a_shape.h, mat_b_shape.w};
+  CALL_FUNC(
+    initRandMatrix2d(mat_out_cpu, mat_out_shape),
+    nullptr);
   // Initialize accelerator output with same values for accumulation
   mat_out_acc = mat_out_cpu;
 
   // Initialize CPU matmul mapper
-  CpuMatMulMapper cpu_matmul_mapper(cube_shape, cube_op_mode, "inner", 0, 0);
+  CpuMatMulMapper cpu_matmul_mapper(cube_shape, cube_op_mode, tiling_scheme);
 
-  // Pad operand matrices
-  cpu_matmul_mapper.padInputMatrix(mat_a, mat_b, pad_mat_a, pad_mat_b);
+  // Pad matrices
+  CALL_FUNC(
+    cpu_matmul_mapper.padInputMatrix(mat_a, mat_b, pad_mat_a, pad_mat_b),
+    nullptr);
+  CALL_FUNC(
+    cpu_matmul_mapper.padOutputMatrix(
+      pad_mat_a, pad_mat_b, mat_out_cpu, pad_mat_out_cpu),
+    nullptr);
+  CALL_FUNC(
+    cpu_matmul_mapper.padOutputMatrix(
+      pad_mat_a, pad_mat_b, mat_out_acc, pad_mat_out_acc),
+    nullptr);
+
   // Get padded operand shapes
-  int pad_mat_a_h, pad_mat_a_w, pad_mat_b_h, pad_mat_b_w;
-  std::tie(pad_mat_a_h, pad_mat_a_w) =
-    cpu_matmul_mapper.getMatrixShape(pad_mat_a);
-  std::tie(pad_mat_b_h, pad_mat_b_w) =
-    cpu_matmul_mapper.getMatrixShape(pad_mat_b);
+  Matrix2dShape pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape;
+  CALL_FUNC(
+    cpu_matmul_mapper.getMatrix2dShape(pad_mat_a),
+    &pad_mat_a_shape);
+  CALL_FUNC(
+    cpu_matmul_mapper.getMatrix2dShape(pad_mat_b),
+    &pad_mat_b_shape);
+  CALL_FUNC(
+    cpu_matmul_mapper.getMatrix2dShape(pad_mat_out_acc),
+    &pad_mat_out_shape);
 
-  // Pad output matrices
-  cpu_matmul_mapper.padOutputMatrix(
-    pad_mat_a, pad_mat_b, mat_out_cpu, pad_mat_out_cpu);
-  cpu_matmul_mapper.padOutputMatrix(
-    pad_mat_a, pad_mat_b, mat_out_acc, pad_mat_out_acc);
-  // Get padded output shapes
-  int pad_mat_out_h, pad_mat_out_w;
-  std::tie(pad_mat_out_h, pad_mat_out_w) =
-    cpu_matmul_mapper.getMatrixShape(pad_mat_out_acc);
+  // Validate input and output matrices
+  // Need to check both original and padded matrix shapes.
+  // Original shapes checking ensures the actual workload dimensions are valid.
+  // While padded shapes checking ensures the correctness of the padding.
+  CALL_FUNC(
+    checkMatmulOps(mat_a_shape, mat_b_shape, mat_out_shape),
+    nullptr);
+  CALL_FUNC(
+    checkMatmulOps(pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape),
+    nullptr);
 
   // Allocate memory for output matrices
-  float *mat_a_buff =
-    (float *) staticAlloc(pad_mat_a_h * pad_mat_a_w * sizeof(float));
-  float *mat_b_buff =
-    (float *) staticAlloc(pad_mat_b_h * pad_mat_b_w * sizeof(float));
-  float *mat_out_acc_buff =
-    (float *) staticAlloc(pad_mat_out_h * pad_mat_out_w * sizeof(float));
+  float *pad_mat_a_buff =
+    (float *) staticAlloc(
+      pad_mat_a_shape.h * pad_mat_a_shape.w * sizeof(float));
+  float *pad_mat_b_buff =
+    (float *) staticAlloc(
+      pad_mat_b_shape.h * pad_mat_b_shape.w * sizeof(float));
+  float *pad_mat_out_acc_buff =
+    (float *) staticAlloc(
+      pad_mat_out_shape.h * pad_mat_out_shape.w * sizeof(float));
 
   // Copy operand matrices to flat buffers for accelerator input
-  matrixToBuffer(pad_mat_a, mat_a_buff, pad_mat_a_h, pad_mat_a_w);
-  matrixToBuffer(pad_mat_b, mat_b_buff, pad_mat_b_h, pad_mat_b_w);
-  matrixToBuffer(
-    pad_mat_out_acc, mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
+  CALL_FUNC(
+    matrix2dToBuffer(pad_mat_a, pad_mat_a_buff, pad_mat_a_shape),
+    nullptr);
+  CALL_FUNC(
+    matrix2dToBuffer(pad_mat_b, pad_mat_b_buff, pad_mat_b_shape),
+    nullptr);
+  CALL_FUNC(
+    matrix2dToBuffer(
+      pad_mat_out_acc, pad_mat_out_acc_buff, pad_mat_out_shape),
+      nullptr);
 
   // Perform matrix multiplication on CPU for baseline output
-  baseMatmulAcc(pad_mat_a, pad_mat_b, pad_mat_out_cpu);
+  baseMatmulAcc(
+    pad_mat_a, pad_mat_b, pad_mat_out_cpu,
+    pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape);
 
   // Call HyperCube accelerator for matrix multiplication
   callHyperCubeAcc(
-    mat_a_buff, mat_b_buff, mat_out_acc_buff,
-    pad_mat_a_h, pad_mat_a_w,
-    pad_mat_b_h, pad_mat_b_w,
-    pad_mat_out_h, pad_mat_out_w,
+    pad_mat_a_buff, pad_mat_b_buff, pad_mat_out_acc_buff,
+    pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape,
     MATMUL_ACC);
 
   // Convert accelerator output from flat buffer to 2D matrix format
-  pad_mat_out_acc = bufferToMatrix(
-    mat_out_acc_buff, pad_mat_out_h, pad_mat_out_w);
+  CALL_FUNC(
+    bufferToMatrix2d(
+      pad_mat_out_acc_buff, pad_mat_out_acc, pad_mat_out_shape),
+      nullptr);
 
   // Compare the output from HyperCube accelerator with CPU baseline output
-  bool status = compareMatrices(pad_mat_out_cpu, pad_mat_out_acc);
+  CALL_FUNC(
+    compareMatrices2d(pad_mat_out_cpu, pad_mat_out_acc),
+    nullptr);
 
   // Print input and output matrices if enabled
   if (print_matrices)
   {
     printf("Matrix A:\n");
-    printMatrix2D(pad_mat_a, pad_mat_a_h, pad_mat_a_w);
+    printMatrix2d(pad_mat_a, pad_mat_a_shape);
     printf("Matrix B:\n");
-    printMatrix2D(pad_mat_b, pad_mat_b_h, pad_mat_b_w);
+    printMatrix2d(pad_mat_b, pad_mat_b_shape);
     printf("CPU Output Matrix:\n");
-    printMatrix2D(pad_mat_out_cpu, pad_mat_out_h, pad_mat_out_w);
+    printMatrix2d(pad_mat_out_cpu, pad_mat_out_shape);
     printf("Accelerator Output Matrix:\n");
-    printMatrix2D(pad_mat_out_acc, pad_mat_out_h, pad_mat_out_w);
+    printMatrix2d(pad_mat_out_acc, pad_mat_out_shape);
   }
 
   // Free allocated buffers
-  staticFree(mat_a_buff);
-  staticFree(mat_b_buff);
-  staticFree(mat_out_acc_buff);
+  staticFree(pad_mat_a_buff);
+  staticFree(pad_mat_b_buff);
+  staticFree(pad_mat_out_acc_buff);
 
   // Return the comparison status (true if outputs match, false otherwise)
-  return status;
+  return Result<>::Ok();
 }
+
+/****************** Convolution 2D Function Implementation *****************/
+// bool
+// compConv2dGemmAcc(
+//   Tensor3dShape ifmap_shape,
+//   Tensor4dShape kernel_shape,
+//   int stride,
+//   int padding,
+//   std::tuple<int, int, int> cube_shape,
+//   std::string cube_op_mode,
+//   std::string tiling_scheme,
+//   bool print_matrices=false)
+// {
+//   // Declare operand tensors
+//   // Original operand tensors
+//   Tensor3d ifmap;
+//   Tensor4d kernel;
+//   Tensor3d ofmap_cpu;
+//   Tensor3d ofmap_acc;
+//   // Padded operand tensors
+//   Tensor3d pad_ifmap;
+//   Tensor4d pad_kernel;
+//   Tensor3d pad_ofmap_cpu;
+//   Tensor3d pad_ofmap_acc;
+
+//   // Declare matrices for conv2d input and output
+//   // Original matrices
+//   Tensor3d mat_ifmap;
+//   Tensor3d mat_kernel;
+//   Tensor3d mat_ofmap_cpu;
+//   Tensor3d mat_ofmap_acc;
+//   // Padded matrices
+//   Tensor3d pad_mat_ifmap;
+//   Tensor3d pad_mat_kernel;
+//   Tensor3d pad_mat_ofmap_cpu;
+//   Tensor3d pad_mat_ofmap_acc;
+
+//   // Initialize operand tensors with random values
+//   CALL_FUNC(
+//     initRandIfmap(ifmap, ifmap_shape),
+//     nullptr);
+//   CALL_FUNC(
+//     initRandKernel(kernel, kernel_shape),
+//     nullptr);
+
+//   // Initialize cpu conv2d mapper
+//   CpuConv2dMapper cpu_conv2d_mapper(
+//      cube_shape, cube_op_mode, "inner", stride, padding);
+
+//   // Pad ifmap tensor
+//   cpu_conv2d_mapper.padConv2dIfmap(ifmap, pad_ifmap);
+
+//   // Convert conv2d ifmap and kernel tensors to matrices form
+//   cpu_conv2d_mapper.conv2dInputToMat(
+//     pad_ifmap, kernel, mat_ifmap, mat_kernel);
+
+//   // Pad operand matrices
+//   cpu_conv2d_mapper.padInputTensor(
+//       mat_ifmap, mat_kernel, pad_mat_ifmap, pad_mat_kernel);
+
+//   // Get padded input operand shapes
+//   Tensor3dShape pad_mat_ifmap_shape, pad_mat_kernel_shape;
+//   pad_mat_ifmap_shape = cpu_conv2d_mapper.getTensor3dShape(pad_mat_ifmap);
+//   pad_mat_kernel_shape = cpu_conv2d_mapper.getTensor3dShape(pad_mat_kernel);
+//   // Get padded output shape
+//   Tensor3dShape pad_mat_ofmap_shape;
+//   pad_mat_ofmap_shape.c = pad_mat_ifmap_shape.c;
+//   pad_mat_ofmap_shape.h = pad_mat_kernel_shape.h;
+//   pad_mat_ofmap_shape.w = pad_mat_ifmap_shape.w;
+
+//   // Allocate memory for operand matrices
+//   float *mat_ifmap_buff = (float *) staticAlloc(
+//     pad_mat_ifmap_shape.c * pad_mat_ifmap_shape.h * pad_mat_ifmap_shape.w *
+//       sizeof(float));
+//   float *mat_kernel_buff = (float *) staticAlloc(
+//     pad_mat_kernel_shape.c * pad_mat_kernel_shape.h * pad_mat_kernel_shape.w
+//       * sizeof(float));
+//   float *mat_ofmap_buff = (float *) staticAlloc(
+//     pad_mat_ofmap_shape.c * pad_mat_ofmap_shape.h * pad_mat_ofmap_shape.w *
+//       sizeof(float));
+
+//   // Copy operand matrices to flat buffers for accelerator input
+//   tensor3dToBuffer(pad_mat_ifmap, mat_ifmap_buff, pad_mat_ifmap_shape);
+//   tensor3dToBuffer(pad_mat_kernel, mat_kernel_buff, pad_mat_kernel_shape);
+
+//   // // Perform convolution 2D on CPU for baseline output
+//   // baseConv2dGemm(pad_mat_ifmap, pad_mat_kernel, pad_mat_ofmap_cpu);
+
+//   // Print operand tensors if enabled
+//   if (print_matrices)
+//   {
+//     // Ifmap
+//     Tensor3dShape pad_ifmap_shape;
+//     pad_ifmap_shape.c = pad_ifmap.size();
+//     pad_ifmap_shape.h = pad_ifmap[0].size();
+//     pad_ifmap_shape.w = pad_ifmap[0][0].size();
+//     printf("Ifmap tensor (%d, %d, %d):\n",
+//       pad_ifmap_shape.c, pad_ifmap_shape.h, pad_ifmap_shape.w);
+//     printTensor3d(pad_ifmap, pad_ifmap_shape);
+//     printf("\n");
+//     // Ifmap matrix
+//     Tensor3dShape mat_ifmap_shape;
+//     mat_ifmap_shape.c = mat_ifmap.size();
+//     mat_ifmap_shape.h = mat_ifmap[0].size();
+//     mat_ifmap_shape.w = mat_ifmap[0][0].size();
+//     printf("Ifmap matrix (%d, %d, %d):\n",
+//       mat_ifmap_shape.c, mat_ifmap_shape.h, mat_ifmap_shape.w);
+//     printTensor3d(mat_ifmap, mat_ifmap_shape);
+//     printf("\n");
+//     // Padded ifmap matrix
+//     Tensor3dShape pad_mat_ifmap_shape;
+//     pad_mat_ifmap_shape.c = pad_mat_ifmap.size();
+//     pad_mat_ifmap_shape.h = pad_mat_ifmap[0].size();
+//     pad_mat_ifmap_shape.w = pad_mat_ifmap[0][0].size();
+//     printf("Padded ifmap matrix (%d, %d, %d):\n",
+//       pad_mat_ifmap_shape.c, pad_mat_ifmap_shape.h, pad_mat_ifmap_shape.w);
+//     printTensor3d(pad_mat_ifmap, pad_mat_ifmap_shape);
+//     printf("\n");
+//     // Kernel
+//     printf("Kernel tensor (%d, %d, %d, %d):\n",
+//       kernel_shape.oc, kernel_shape.ic, kernel_shape.h, kernel_shape.w);
+//     printTensor4d(kernel, kernel_shape);
+//     printf("\n");
+//     // Kernel matrix
+//     Tensor3dShape mat_kernel_shape;
+//     mat_kernel_shape.c = mat_kernel.size();
+//     mat_kernel_shape.h = mat_kernel[0].size();
+//     mat_kernel_shape.w = mat_kernel[0][0].size();
+//     printf("Kernel matrix (%d, %d, %d):\n",
+//       mat_kernel_shape.c, mat_kernel_shape.h, mat_kernel_shape.w);
+//     printTensor3d(mat_kernel, mat_kernel_shape);
+//     printf("\n");
+//     // Padded kernel matrix
+//     Tensor3dShape pad_mat_kernel_shape;
+//     pad_mat_kernel_shape.c = pad_mat_kernel.size();
+//     pad_mat_kernel_shape.h = pad_mat_kernel[0].size();
+//     pad_mat_kernel_shape.w = pad_mat_kernel[0][0].size();
+//     printf("Padded kernel matrix (%d, %d, %d):\n",
+//       pad_mat_kernel_shape.c, pad_mat_kernel_shape.h,
+//       pad_mat_kernel_shape.w);
+//     printTensor3d(pad_mat_kernel, pad_mat_kernel_shape);
+//     printf("\n");
+//   }
+
+//   // Free allocated buffers
+//   staticFree(mat_ifmap_buff);
+//   staticFree(mat_kernel_buff);
+//   staticFree(mat_ofmap_buff);
+
+//   // Return the comparison status (true if outputs match, false otherwise)
+//   return false;
+// }
 
 /****************************** Main Function ******************************/
 int
@@ -357,35 +578,59 @@ main (int argc, char *argv[])
   // Get HyperCube configuration from parsed CLI arguments
   std::tuple<int, int, int> cube_shape = cli_args.cube_shape;
   std::string cube_op_mode = cli_args.cube_op_mode;
+  std::string tiling_scheme = cli_args.tiling_scheme;
 
-  // Set workload matrix dimensions
-  unsigned int mat_a_h = 7, mat_a_w = 8;
-  unsigned int mat_b_h = 8, mat_b_w = 9;
+  // Configure workloads
+  // Matrix multiplication workloads
+  Matrix2dShape mat_a_shape = {10, 12};
+  Matrix2dShape mat_b_shape = {12, 14};
+  // Convolution 2D workloads
+  Tensor3dShape ifmap_shape = {2, 3, 3};
+  Tensor4dShape kernel_shape = {2, 2, 2, 2};
+  int stride = 1;
+  int padding = 1;
 
   // Run test suite for HyperCube accelerator
-  printf("\n");
-  printf("======================= Test Results =========================\n");
+  bool debug_print = false;
+  printf("\n======================= Test Results =========================\n");
   // Print HyperCube configuration
   printf("HyperCube configuration: \n");
-  printf("  - Shape: (%d,%d,%d)\n  - Operation mode: %s\n",
+  printf("  - Shape: (%d,%d,%d)\n  - Op mode: %s\n  - Tiling : %s\n\n",
     std::get<0>(cube_shape), std::get<1>(cube_shape), std::get<2>(cube_shape),
-    cube_op_mode.c_str());
+    cube_op_mode.c_str(), tiling_scheme.c_str());
 
   // Matrix multiplication test
-  bool matmul_status = compMatmul(
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w, cube_shape, cube_op_mode, false);
+  Result<> matmul_res = compMatmul(
+    mat_a_shape, mat_b_shape,
+    cube_shape, cube_op_mode, tiling_scheme,
+    debug_print);
+  bool matmul_status = matmul_res.ok;
   printf("Matrix multiplication test: \n");
   printf("  - Workload: C = A(%u,%u) x B(%u,%u)\n",
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w);
-  printf("  - Status: %s\n", matmul_status ? "PASS" : "FAIL");
+    mat_a_shape.h, mat_a_shape.w, mat_b_shape.h, mat_b_shape.w);
+  printf("  - Status  : %s\n\n", matmul_status ? "PASS" : "FAIL");
 
   // Matrix multiplication with accumulation test
-  bool matmul_acc_status = compMatmulAcc(
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w, cube_shape, cube_op_mode, false);
+  Result<> matmul_acc_res = compMatmulAcc(
+    mat_a_shape, mat_b_shape,
+    cube_shape, cube_op_mode, tiling_scheme,
+    debug_print);
+  bool matmul_acc_status = matmul_acc_res.ok;
   printf("Matrix multiplication with accumulation test: \n");
   printf("  - Workload: C += A(%u,%u) x B(%u,%u)\n",
-    mat_a_h, mat_a_w, mat_b_h, mat_b_w);
-  printf("  - Status: %s\n", matmul_acc_status ? "PASS" : "FAIL");
+    mat_a_shape.h, mat_a_shape.w, mat_b_shape.h, mat_b_shape.w);
+  printf("  - Status  : %s\n", matmul_acc_status ? "PASS" : "FAIL");
+
+  // // Convolution 2D test
+  // bool conv2d_status = compConv2dAcc(
+  //   ifmap_shape, kernel_shape, stride, padding, cube_shape, cube_op_mode,
+  //     false);
+  // printf("Convolution 2D test: \n");
+  // printf("  - Workload: ifmap(%u,%u,%u), kernel(%u,%u,%u,%u)\n",
+  //   ifmap_shape.c, ifmap_shape.h, ifmap_shape.w,
+  //     kernel_shape.oc, kernel_shape.ic, kernel_shape.h, kernel_shape.w);
+  // printf("              stride=%d, padding=%d\n", stride, padding);
+  // printf("  - Status  : %s\n", conv2d_status ? "PASS" : "FAIL");
   printf("==============================================================\n");
   printf("\n");
 

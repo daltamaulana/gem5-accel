@@ -20,39 +20,75 @@
 #include "cpu_baseline.hh"
 #include "cpu_util.hh"
 
+/************** Check Matrix Multiplication Operands Function **************/
+Result<>
+checkMatmulOps(
+  Matrix2dShape mat_a_shape,
+  Matrix2dShape mat_b_shape,
+  Matrix2dShape mat_out_shape)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Check for null or empty matrices
+  // Matrix A
+  if ((mat_a_shape.h == 0) || (mat_a_shape.w == 0))
+  {
+
+    err_msg = "[" + func_name + "] Input matrix A is null or empty!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Matrix B
+  if ((mat_b_shape.h == 0) || (mat_b_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] Input matrix B is null or empty!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Output matrix
+  if ((mat_out_shape.h == 0) || (mat_out_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] Output matrix is null or empty!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Check for shape compatibility for matrix multiplication
+  // Input shape
+  if (mat_a_shape.w != mat_b_shape.h)
+  {
+    err_msg = "[" + func_name + "] Incompatible matrix dimensions" +
+      " for matrix multiplication!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Output shape
+  if ((mat_out_shape.h != mat_a_shape.h) ||
+      (mat_out_shape.w != mat_b_shape.w))
+  {
+    err_msg = "[" + func_name + "] Output matrix dimensions do not match" +
+      " expected size!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // If all checks pass, return true
+  return Result<>::Ok();
+}
+
 /********************** Matrix Multiplication Function *********************/
 void baseMatmul(
-  const std::vector<std::vector<float>> &mat_a,
-  const std::vector<std::vector<float>> &mat_b,
-  std::vector<std::vector<float>> &mat_out)
+  const Matrix2d &mat_a,
+  const Matrix2d &mat_b,
+  Matrix2d &mat_out,
+  Matrix2dShape mat_a_shape,
+  Matrix2dShape mat_b_shape,
+  Matrix2dShape mat_out_shape)
 {
-  // Get matrix dimensions
-  int mat_a_h = mat_a.size();
-  int mat_a_w = mat_a[0].size();
-  int mat_b_h = mat_b.size();
-  int mat_b_w = mat_b[0].size();
-  int out_h = mat_out.size();
-  int out_w = mat_out[0].size();
-
-  // Validate input matrices
-  if (mat_a.empty() || mat_b.empty() || (mat_a_w != mat_b_h))
-  {
-    throw std::invalid_argument("Incompatible matrix dimensions!\n");
-  }
-  // Validate output matrix
-  if ((mat_out.size() != mat_a_h) || (mat_out[0].size() != mat_b_w))
-  {
-    throw std::invalid_argument(
-      "Output matrix dimensions do not match expected size!\n");
-  }
-
   // Perform matrix multiplication
-  for (int h = 0; h < out_h; h++)
+  for (int h = 0; h < mat_out_shape.h; h++)
   {
-    for (int w = 0; w < out_w; w++)
+    for (int w = 0; w < mat_out_shape.w; w++)
     {
-      float sum = 0.0f;
-      for (int k = 0; k < mat_a_w; k++)
+      float sum = 0;
+      for (int k = 0; k < mat_a_shape.w; k++)
       {
         sum += mat_a[h][k] * mat_b[k][w];
       }
@@ -63,41 +99,126 @@ void baseMatmul(
 
 /************* Matrix Multiplication With Accumulation Function ************/
 void baseMatmulAcc(
-  const std::vector<std::vector<float>> &mat_a,
-  const std::vector<std::vector<float>> &mat_b,
-  std::vector<std::vector<float>> &mat_out)
+  const Matrix2d &mat_a,
+  const Matrix2d &mat_b,
+  Matrix2d &mat_out,
+  Matrix2dShape mat_a_shape,
+  Matrix2dShape mat_b_shape,
+  Matrix2dShape mat_out_shape)
 {
-  // Get matrix dimensions
-  int mat_a_h = mat_a.size();
-  int mat_a_w = mat_a[0].size();
-  int mat_b_h = mat_b.size();
-  int mat_b_w = mat_b[0].size();
-  int out_h = mat_out.size();
-  int out_w = mat_out[0].size();
-
-  // Validate input matrices
-  if (mat_a.empty() || mat_b.empty() || mat_a_w != mat_b_h)
-  {
-    throw std::invalid_argument("Incompatible matrix dimensions!\n");
-  }
-  // Validate output matrix
-  if ((mat_out.size() != mat_a_h) || (mat_out[0].size() != mat_b_w))
-  {
-    throw std::invalid_argument(
-      "Output matrix dimensions do not match expected size!\n");
-  }
-
   // Perform matrix multiplication with accumulation
-  for (int h = 0; h < out_h; h++)
+  for (int h = 0; h < mat_out_shape.h; h++)
   {
-    for (int w = 0; w < out_w; w++)
+    for (int w = 0; w < mat_out_shape.w; w++)
     {
       float sum = 0;
-      for (int k = 0; k < mat_a_w; k++)
+      for (int k = 0; k < mat_a_shape.w; k++)
       {
         sum += mat_a[h][k] * mat_b[k][w];
       }
       mat_out[h][w] += sum;
     }
+  }
+}
+
+/************************* 2D Convolution Function *************************/
+// void
+// baseConv2d(
+//   const Tensor3d &ifmap,
+//   const Tensor4d &kernel,
+//   Tensor3d &ofmap,
+//   int stride = 1)
+// {
+
+// }
+
+/************* Check 2D Convolution With GEMM Operands Function ************/
+Result<>
+checkConv2dGemmOps(
+  Tensor3dShape mat_ifmap_shape,
+  Tensor3dShape mat_kernel_shape,
+  Tensor3dShape mat_ofmap_shape)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Check for null or empty matrices
+  // Matrix ifmap
+  if ((mat_ifmap_shape.c == 0) || (mat_ifmap_shape.h == 0) ||
+      (mat_ifmap_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] Input matrix ifmap is null or empty!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Matrix kernel
+  if ((mat_kernel_shape.c == 0) || (mat_kernel_shape.h == 0) ||
+      (mat_kernel_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] Input matrix kernel is null or empty!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Output matrix
+  if ((mat_ofmap_shape.c == 0) || (mat_ofmap_shape.h == 0) ||
+      (mat_ofmap_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] Output matrix is null or empty!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Check for shape compatibility for matrix multiplication
+  // Input shape
+  if ((mat_ifmap_shape.c != mat_kernel_shape.c) ||
+      (mat_ifmap_shape.w != mat_kernel_shape.h))
+  {
+    err_msg = "[" + func_name + "] Incompatible matrix dimensions" +
+      " for matrix multiplication!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Output shape
+  if ((mat_ofmap_shape.h != mat_ifmap_shape.h) ||
+      (mat_ofmap_shape.w != mat_kernel_shape.w))
+  {
+    err_msg = "[" + func_name + "] Output matrix dimensions do not match" +
+      " expected size!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // If all checks pass, return true
+  return Result<>::Ok();
+}
+
+/******************** 2D Convolution With GEMM Function ********************/
+void
+baseConv2dGemm(
+  const Tensor3d &mat_ifmap,
+  const Tensor3d &mat_kernel,
+  Tensor3d &mat_ofmap,
+  Tensor3dShape mat_ifmap_shape,
+  Tensor3dShape mat_kernel_shape,
+  Tensor3dShape mat_ofmap_shape)
+{
+  // Perform matrix multiplication per channel between kernel and ifmap
+  for (int c = 0; c < mat_ofmap_shape.c; c++)
+  {
+    // Declare temporary matrix to hold output channel
+    Matrix2d mat_ofmap_channel;
+
+    // Perform matrix multiplication with accumulation
+    for (int h = 0; h < mat_ofmap_shape.h; h++)
+    {
+      for (int w = 0; w < mat_ofmap_shape.w; w++)
+      {
+        float sum = 0;
+        for (int k = 0; k < mat_kernel_shape.w; k++)
+        {
+          sum += mat_kernel[c][h][k] * mat_ifmap[c][k][w];
+        }
+        mat_ofmap_channel[h][w] += sum;
+      }
+    }
+
+    // Store output channel in output tensor
+    mat_ofmap.push_back(mat_ofmap_channel);
   }
 }
