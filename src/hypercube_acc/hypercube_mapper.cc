@@ -161,8 +161,8 @@ namespace gem5
     return std::make_tuple(sub_blocks, actual_groups);
   }
 
-  /******************* AccMatMulMapper Class Constructor *******************/
-  AccMatMulMapper::AccMatMulMapper(
+  /******************** AccBaseMapper Class Constructor ********************/
+  AccBaseMapper::AccBaseMapper(
     const std::tuple<int, int, int> &cube_shape,
     const std::string &cube_op_mode,
     const std::string &tiling_scheme)
@@ -171,120 +171,9 @@ namespace gem5
   {
   }
 
-  /******************* AccMatMulMapper Create Plan Method ******************/
-  AccMapperPlan
-  AccMatMulMapper::createOpPlan(
-    std::tuple<int, int> mat_a_shape,
-    std::tuple<int, int> mat_b_shape,
-    std::tuple<int, int, int> num_groups)
-  {
-    // Declare variables for the mapping plan
-    AccMapperPlan plan;
-
-    // Get matrix dimensions
-    int mat_a_h, mat_a_w, mat_b_h, mat_b_w;
-    std::tie(mat_a_h, mat_a_w) = mat_a_shape;
-    std::tie(mat_b_h, mat_b_w) = mat_b_shape;
-
-    // Get cube shape
-    int cube_x, cube_y, cube_z;
-    std::tie(cube_x, cube_y, cube_z) = cubeShape;
-
-    // Calculate tiled matrix multiplication parameters based on cube_op_mode
-    // Case 1: "vi" mode
-    if (cubeOpMode == "vi")
-    {
-      // Calculate number of blocks
-      plan.rowBlocks = mat_a_h / cube_y;
-      plan.colBlocks = mat_b_w / cube_x;
-      plan.innerBlocks = mat_a_w / cube_z;
-
-      // Set initial group values
-      plan.rowGroups = std::get<1>(num_groups);
-      plan.colGroups = std::get<0>(num_groups);
-      plan.innerGroups = std::get<2>(num_groups);
-
-      // Calculate number of sub-blocks and update group values
-      std::tie(plan.rowSubBlocks, plan.rowGroups) =
-        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
-      std::tie(plan.colSubBlocks, plan.colGroups) =
-        calculateSubBlocks(plan.colBlocks, plan.colGroups);
-      std::tie(plan.innerSubBlocks, plan.innerGroups) =
-        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
-    }
-    // Case 2: "vw" mode
-    else if (cubeOpMode == "vw")
-    {
-      // Calculate number of blocks
-      plan.rowBlocks = mat_a_h / cube_z;
-      plan.colBlocks = mat_b_w / cube_y;
-      plan.innerBlocks = mat_a_w / cube_x;
-
-      // Set initial group values
-      plan.rowGroups = std::get<2>(num_groups);
-      plan.colGroups = std::get<1>(num_groups);
-      plan.innerGroups = std::get<0>(num_groups);
-
-      // Calculate number of sub-blocks and update group values
-      std::tie(plan.rowSubBlocks, plan.rowGroups) =
-        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
-      std::tie(plan.colSubBlocks, plan.colGroups) =
-        calculateSubBlocks(plan.colBlocks, plan.colGroups);
-      std::tie(plan.innerSubBlocks, plan.innerGroups) =
-        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
-    }
-    // Case 3: "vo" mode
-    else
-    {
-      // Calculate number of blocks
-      plan.rowBlocks = mat_a_h / cube_z;
-      plan.colBlocks = mat_b_w / cube_x;
-      plan.innerBlocks = mat_a_w / cube_y;
-
-      // Set initial group values
-      plan.rowGroups = std::get<2>(num_groups);
-      plan.colGroups = std::get<0>(num_groups);
-      plan.innerGroups = std::get<1>(num_groups);
-
-      // Calculate number of sub-blocks and update group values
-      std::tie(plan.rowSubBlocks, plan.rowGroups) =
-        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
-      std::tie(plan.colSubBlocks, plan.colGroups) =
-        calculateSubBlocks(plan.colBlocks, plan.colGroups);
-      std::tie(plan.innerSubBlocks, plan.innerGroups) =
-        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
-    }
-
-    // Set loop bounds based on tiling scheme
-    // Case 1: "inner" tiling scheme
-    if (tilingScheme == "inner")
-    {
-      plan.loopBounds = std::make_tuple(
-        plan.rowGroups, plan.colGroups, plan.innerGroups,
-        plan.rowSubBlocks, plan.colSubBlocks, plan.innerSubBlocks);
-    }
-    // Case 2: "outer" tiling scheme
-    else if (tilingScheme == "outer")
-    {
-      plan.loopBounds = std::make_tuple(
-        plan.innerGroups, plan.rowGroups, plan.colGroups,
-        plan.innerSubBlocks, plan.rowSubBlocks, plan.colSubBlocks);
-    }
-    // Case 3: "row-wise" tiling scheme
-    else
-    {
-      plan.loopBounds = std::make_tuple(
-        plan.rowGroups, plan.innerGroups, plan.colGroups,
-        plan.rowSubBlocks, plan.innerSubBlocks, plan.colSubBlocks);
-    }
-
-    // Return the constructed mapping plan
-    return plan;
-  }
-
   /**************** AccMatMulMapper Get Current Tile Method ****************/
   std::tuple<MatTileBounds, MatTileBounds, MatTileBounds>
-  AccMatMulMapper::getTileIdx(
+  AccBaseMapper::getTileIdx(
     const AccMapperPlan &plan,
     const std::tuple<int, int, int, int, int, int> &loopIdx)
   {
@@ -301,9 +190,10 @@ namespace gem5
     std::tie(i_idx, j_idx, k_idx, l_idx, m_idx, n_idx) = loopIdx;
 
     // Get loop bounds
-    int i_bound, j_bound, k_bound, l_bound, m_bound, n_bound;
+    int h_bound, i_bound, j_bound, k_bound, l_bound, m_bound, n_bound;
     std::tie(
-      i_bound, j_bound, k_bound, l_bound, m_bound, n_bound) = plan.loopBounds;
+      h_bound, i_bound, j_bound, k_bound, l_bound, m_bound, n_bound) =
+      plan.loopBounds;
 
     // Compute current iteration
     int curr_iter;
@@ -750,13 +640,13 @@ namespace gem5
   }
 
   /****************** AccMatMulMapper Get Tile Data Method *****************/
-  std::vector<std::vector<float>>
-  AccMatMulMapper::getTileData(
-    const std::vector<std::vector<float>> &mat,
+  Matrix2d
+  AccBaseMapper::getTileData(
+    const Matrix2d &mat,
     const MatTileBounds &tile_bounds)
   {
     // Declare local variable for the tile data
-    std::vector<std::vector<float>> tile_data;
+    Matrix2d tile_data;
 
     // Extract tile data from the input matrix based on tile bounds
     for (int i = tile_bounds.rowStart; i < tile_bounds.rowEnd; ++i)
@@ -778,10 +668,10 @@ namespace gem5
 
   /**************** AccMatMulMapper Update Tile Data Method ****************/
   void
-  AccMatMulMapper::updateTileData(
-    std::vector<std::vector<float>> &mat,
+  AccBaseMapper::updateTileData(
+    Matrix2d &mat,
     const MatTileBounds &tile_bounds,
-    const std::vector<std::vector<float>> &tile_data)
+    const Matrix2d &tile_data)
   {
     // Get tile bounds
     int row_start = tile_bounds.rowStart;
@@ -799,4 +689,244 @@ namespace gem5
     }
   }
 
+  /******************* AccMatMulMapper Class Constructor *******************/
+  AccMatMulMapper::AccMatMulMapper(
+    const std::tuple<int, int, int> &cube_shape,
+    const std::string &cube_op_mode,
+    const std::string &tiling_scheme)
+    : AccBaseMapper(cube_shape, cube_op_mode, tiling_scheme)
+  {
+  }
+
+  /******************* AccMatMulMapper Create Plan Method ******************/
+  AccMapperPlan
+  AccMatMulMapper::createOpPlan(
+    Matrix2dShape mat_a_shape,
+    Matrix2dShape mat_b_shape,
+    std::tuple<int, int, int> num_groups)
+  {
+    // Declare variables for the mapping plan
+    AccMapperPlan plan;
+
+    // Get cube shape
+    int cube_x, cube_y, cube_z;
+    std::tie(cube_x, cube_y, cube_z) = getCubeShape();
+    // Get cube operation mode
+    std::string cube_op_mode = getCubeOpMode();
+    // Get tiling scheme
+    std::string tiling_scheme = getTilingScheme();
+
+    // Calculate tiled matrix multiplication parameters based on cube_op_mode
+    // Case 1: "vi" mode
+    if (cube_op_mode == "vi")
+    {
+      // Calculate number of blocks
+      plan.rowBlocks = mat_a_shape.h / cube_y;
+      plan.colBlocks = mat_b_shape.w / cube_x;
+      plan.innerBlocks = mat_a_shape.w / cube_z;
+
+      // Set initial group values
+      plan.rowGroups = std::get<1>(num_groups);
+      plan.colGroups = std::get<0>(num_groups);
+      plan.innerGroups = std::get<2>(num_groups);
+
+      // Calculate number of sub-blocks and update group values
+      std::tie(plan.rowSubBlocks, plan.rowGroups) =
+        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
+      std::tie(plan.colSubBlocks, plan.colGroups) =
+        calculateSubBlocks(plan.colBlocks, plan.colGroups);
+      std::tie(plan.innerSubBlocks, plan.innerGroups) =
+        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
+    }
+    // Case 2: "vw" mode
+    else if (cube_op_mode == "vw")
+    {
+      // Calculate number of blocks
+      plan.rowBlocks = mat_a_shape.h / cube_z;
+      plan.colBlocks = mat_b_shape.w / cube_y;
+      plan.innerBlocks = mat_a_shape.w / cube_x;
+
+      // Set initial group values
+      plan.rowGroups = std::get<2>(num_groups);
+      plan.colGroups = std::get<1>(num_groups);
+      plan.innerGroups = std::get<0>(num_groups);
+
+      // Calculate number of sub-blocks and update group values
+      std::tie(plan.rowSubBlocks, plan.rowGroups) =
+        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
+      std::tie(plan.colSubBlocks, plan.colGroups) =
+        calculateSubBlocks(plan.colBlocks, plan.colGroups);
+      std::tie(plan.innerSubBlocks, plan.innerGroups) =
+        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
+    }
+    // Case 3: "vo" mode
+    else
+    {
+      // Calculate number of blocks
+      plan.rowBlocks = mat_a_shape.h / cube_z;
+      plan.colBlocks = mat_b_shape.w / cube_x;
+      plan.innerBlocks = mat_a_shape.w / cube_y;
+
+      // Set initial group values
+      plan.rowGroups = std::get<2>(num_groups);
+      plan.colGroups = std::get<0>(num_groups);
+      plan.innerGroups = std::get<1>(num_groups);
+
+      // Calculate number of sub-blocks and update group values
+      std::tie(plan.rowSubBlocks, plan.rowGroups) =
+        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
+      std::tie(plan.colSubBlocks, plan.colGroups) =
+        calculateSubBlocks(plan.colBlocks, plan.colGroups);
+      std::tie(plan.innerSubBlocks, plan.innerGroups) =
+        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
+    }
+
+    // Set loop bounds based on tiling scheme
+    // Case 1: "inner" tiling scheme
+    if (tiling_scheme == "inner")
+    {
+      plan.loopBounds = std::make_tuple(
+        1, plan.rowGroups, plan.colGroups, plan.innerGroups,
+        plan.rowSubBlocks, plan.colSubBlocks, plan.innerSubBlocks);
+    }
+    // Case 2: "outer" tiling scheme
+    else if (tiling_scheme == "outer")
+    {
+      plan.loopBounds = std::make_tuple(
+        1, plan.innerGroups, plan.rowGroups, plan.colGroups,
+        plan.innerSubBlocks, plan.rowSubBlocks, plan.colSubBlocks);
+    }
+    // Case 3: "row-wise" tiling scheme
+    else
+    {
+      plan.loopBounds = std::make_tuple(
+        1, plan.rowGroups, plan.innerGroups, plan.colGroups,
+        plan.rowSubBlocks, plan.innerSubBlocks, plan.colSubBlocks);
+    }
+
+    // Return the constructed mapping plan
+    return plan;
+  }
+
+  /******************* AccConv2dMapper Class Constructor *******************/
+  AccConv2dMapper::AccConv2dMapper(
+    const std::tuple<int, int, int> &cube_shape,
+    const std::string &cube_op_mode,
+    const std::string &tiling_scheme)
+    : AccBaseMapper(cube_shape, cube_op_mode, tiling_scheme)
+  {
+  }
+
+  /******************* AccConv2dMapper Create Plan Method ******************/
+  AccMapperPlan
+  AccConv2dMapper::createOpPlan(
+    Tensor3dShape mat_ifmap_shape,
+    Tensor3dShape mat_kernel_shape,
+    Tensor3dShape mat_ofmap_shape,
+    std::tuple<int, int, int> num_groups)
+  {
+    // Declare variables for the mapping plan
+    AccMapperPlan plan;
+
+    // Get cube shape
+    int cube_x, cube_y, cube_z;
+    std::tie(cube_x, cube_y, cube_z) = getCubeShape();
+    // Get cube operation mode
+    std::string cube_op_mode = getCubeOpMode();
+    // Get tiling scheme
+    std::string tiling_scheme = getTilingScheme();
+
+    // Calculate tiled matrix multiplication parameters based on cube_op_mode
+    // Case 1: "vi" mode
+    if (cube_op_mode == "vi")
+    {
+      // Calculate number of blocks
+      plan.rowBlocks = mat_kernel_shape.h / cube_y;
+      plan.colBlocks = mat_ifmap_shape.w / cube_x;
+      plan.innerBlocks = mat_kernel_shape.w / cube_z;
+
+      // Set initial group values
+      plan.rowGroups = std::get<1>(num_groups);
+      plan.colGroups = std::get<0>(num_groups);
+      plan.innerGroups = std::get<2>(num_groups);
+
+      // Calculate number of sub-blocks and update group values
+      std::tie(plan.rowSubBlocks, plan.rowGroups) =
+        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
+      std::tie(plan.colSubBlocks, plan.colGroups) =
+        calculateSubBlocks(plan.colBlocks, plan.colGroups);
+      std::tie(plan.innerSubBlocks, plan.innerGroups) =
+        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
+    }
+    // Case 2: "vw" mode
+    else if (cube_op_mode == "vw")
+    {
+      // Calculate number of blocks
+      plan.rowBlocks = mat_kernel_shape.h / cube_z;
+      plan.colBlocks = mat_ifmap_shape.w / cube_y;
+      plan.innerBlocks = mat_kernel_shape.w / cube_x;
+
+      // Set initial group values
+      plan.rowGroups = std::get<2>(num_groups);
+      plan.colGroups = std::get<1>(num_groups);
+      plan.innerGroups = std::get<0>(num_groups);
+
+      // Calculate number of sub-blocks and update group values
+      std::tie(plan.rowSubBlocks, plan.rowGroups) =
+        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
+      std::tie(plan.colSubBlocks, plan.colGroups) =
+        calculateSubBlocks(plan.colBlocks, plan.colGroups);
+      std::tie(plan.innerSubBlocks, plan.innerGroups) =
+        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
+    }
+    // Case 3: "vo" mode
+    else
+    {
+      // Calculate number of blocks
+      plan.rowBlocks = mat_kernel_shape.h / cube_z;
+      plan.colBlocks = mat_ifmap_shape.w / cube_x;
+      plan.innerBlocks = mat_kernel_shape.w / cube_y;
+
+      // Set initial group values
+      plan.rowGroups = std::get<2>(num_groups);
+      plan.colGroups = std::get<0>(num_groups);
+      plan.innerGroups = std::get<1>(num_groups);
+
+      // Calculate number of sub-blocks and update group values
+      std::tie(plan.rowSubBlocks, plan.rowGroups) =
+        calculateSubBlocks(plan.rowBlocks, plan.rowGroups);
+      std::tie(plan.colSubBlocks, plan.colGroups) =
+        calculateSubBlocks(plan.colBlocks, plan.colGroups);
+      std::tie(plan.innerSubBlocks, plan.innerGroups) =
+        calculateSubBlocks(plan.innerBlocks, plan.innerGroups);
+    }
+
+    // Set loop bounds based on tiling scheme
+    // Get number of partial sums matrix
+    int partial_res_iter = mat_ofmap_shape.c;
+    // Case 1: "inner" tiling scheme
+    if (tiling_scheme == "inner")
+    {
+      plan.loopBounds = std::make_tuple(
+        partial_res_iter, plan.rowGroups, plan.colGroups, plan.innerGroups,
+        plan.rowSubBlocks, plan.colSubBlocks, plan.innerSubBlocks);
+    }
+    // Case 2: "outer" tiling scheme
+    else if (tiling_scheme == "outer")
+    {
+      plan.loopBounds = std::make_tuple(
+        partial_res_iter, plan.innerGroups, plan.rowGroups, plan.colGroups,
+        plan.innerSubBlocks, plan.rowSubBlocks, plan.colSubBlocks);
+    }
+    // Case 3: "row-wise" tiling scheme
+    else
+    {
+      plan.loopBounds = std::make_tuple(
+        partial_res_iter, plan.rowGroups, plan.innerGroups, plan.colGroups,
+        plan.rowSubBlocks, plan.innerSubBlocks, plan.colSubBlocks);
+    }
+
+    // Return the constructed mapping plan
+    return plan;
+  }
 } // namespace gem5

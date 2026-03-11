@@ -25,6 +25,8 @@
 #include <tuple>
 #include <vector>
 
+#include "hypercube_acc/hypercube_types.hh"
+
 namespace gem5
 {
   /********************** Helper Function Declarations *********************/
@@ -86,7 +88,7 @@ namespace gem5
     int colSubBlocks = 0;
     int innerSubBlocks = 0;
     // Tiled matrix multiplication loop bounds
-    std::tuple<int, int, int, int, int, int> loopBounds;
+    std::tuple<int, int, int, int, int, int, int> loopBounds;
   } AccMapperPlan;
 
   /**
@@ -102,47 +104,48 @@ namespace gem5
     int colEnd;
   } MatTileBounds;
 
-  /******************* AccMatMulMapper Class Declaration *******************/
-  class AccMatMulMapper
+  /******************** AccBaseMapper Class Declaration ********************/
+  class AccBaseMapper
   {
-    /****************** AccMatMulMapper Private Attributes *****************/
+    /******************* AccBaseMapper Private Attributes ******************/
     private:
       // Accelerator configuration
       std::tuple<int, int, int> cubeShape;
       std::string cubeOpMode;
       std::string tilingScheme;
 
-    /****************** AccMatMulMapper Public Attributes ******************/
+    /****************** AccBaseMapper Protected Attributes *****************/
+    protected:
+      /**
+      * Gets cube shape as (x, y, z).
+      */
+      std::tuple<int, int, int>
+      getCubeShape() const { return cubeShape; }
+
+      /**
+      * Gets cube operation mode ("vi", "vw", or "vo").
+      */
+      const std::string&
+      getCubeOpMode() const { return cubeOpMode; }
+
+      /**
+      * Gets tiling scheme ("inner", "outer", or "row-wise").
+      */
+      const std::string&
+      getTilingScheme() const { return tilingScheme; }
+
+    /******************* AccBaseMapper Public Attributes *******************/
     public:
       /**
       * Constructs mapper with cube configuration and mapping options.
       * @param cube_shape Cube shape (x, y, z).
       * @param cube_op_mode Cube operation mode ("vi", "vw", or "vo").
       * @param tiling_scheme Tiling scheme name.
-      * @param stride Stride value.
-      * @param padding Padding value.
       */
-      AccMatMulMapper(
+      AccBaseMapper(
         const std::tuple<int, int, int> &cube_shape,
         const std::string &cube_op_mode,
         const std::string &tiling_scheme);
-
-      /**
-      * Create a mapping plan for matrix multiplication based on the
-      * input matrix shapes, cube configuration, tiling scheme,
-      * and number of groups. This method calculates the loop bounds for
-      * mapping matrix multiplication with arbitrary matrix sizes to the
-      * HyperCube compute units.
-      * @param mat_a_shape Shape of matrix A as (rows, cols).
-      * @param mat_b_shape Shape of matrix B as (rows, cols).
-      * @param num_groups Desired number of groups to divide the blocks into.
-      * @return  Mapping plan for matrix multiplication.
-      */
-      AccMapperPlan
-      createOpPlan(
-        std::tuple<int, int> mat_a_shape,
-        std::tuple<int, int> mat_b_shape,
-        std::tuple<int, int, int> num_groups);
 
       /**
       * Compute the tile indices for the current iteration of the tiled matrix
@@ -165,9 +168,9 @@ namespace gem5
       * @param tile_bounds The tile bounds for the matrix.
       * @return The tile data as a 2D vector of floats.
       */
-      std::vector<std::vector<float>>
+      Matrix2d
       getTileData(
-        const std::vector<std::vector<float>> &mat,
+        const Matrix2d &mat,
         const MatTileBounds &tile_bounds);
 
       /**
@@ -179,9 +182,81 @@ namespace gem5
       */
       void
       updateTileData(
-        std::vector<std::vector<float>> &mat,
+        Matrix2d &mat,
         const MatTileBounds &tile_bounds,
-        const std::vector<std::vector<float>> &tile_data);
+        const Matrix2d &tile_data);
+  };
+
+  /******************* AccMatMulMapper Class Declaration *******************/
+  class AccMatMulMapper : public AccBaseMapper
+  {
+    /****************** AccMatMulMapper Public Attributes ******************/
+    public:
+      /**
+      * Constructs mapper with cube configuration and mapping options.
+      * @param cube_shape Cube shape (x, y, z).
+      * @param cube_op_mode Cube operation mode ("vi", "vw", or "vo").
+      * @param tiling_scheme Tiling scheme name.
+      */
+      AccMatMulMapper(
+        const std::tuple<int, int, int> &cube_shape,
+        const std::string &cube_op_mode,
+        const std::string &tiling_scheme);
+
+      /**
+      * Create a mapping plan for matrix multiplication based on the
+      * input matrix shapes, cube configuration, tiling scheme,
+      * and number of groups. This method calculates the loop bounds for
+      * mapping matrix multiplication with arbitrary matrix sizes to the
+      * HyperCube compute units.
+      * @param mat_a_shape Shape of matrix A as (h, w).
+      * @param mat_b_shape Shape of matrix B as (h, w).
+      * @param num_groups Desired number of groups to divide the blocks into.
+      * @return  Mapping plan for matrix multiplication.
+      */
+      AccMapperPlan
+      createOpPlan(
+        Matrix2dShape mat_a_shape,
+        Matrix2dShape mat_b_shape,
+        std::tuple<int, int, int> num_groups);
+  };
+
+  /******************* AccConv2dMapper Class Declaration *******************/
+  class AccConv2dMapper : public AccBaseMapper
+  {
+    /****************** AccMatMulMapper Public Attributes ******************/
+    public:
+      /**
+      * Constructs mapper with cube configuration and mapping options.
+      * @param cube_shape Cube shape (x, y, z).
+      * @param cube_op_mode Cube operation mode ("vi", "vw", or "vo").
+      * @param tiling_scheme Tiling scheme name.
+      * @param stride Stride value.
+      * @param padding Padding value.
+      */
+      AccConv2dMapper(
+        const std::tuple<int, int, int> &cube_shape,
+        const std::string &cube_op_mode,
+        const std::string &tiling_scheme);
+
+      /**
+      * Create a mapping plan for GEMM-based 2D convolution based on the
+      * operand matrices shapes, cube configuration, tiling scheme,
+      * and number of groups. This method calculates the loop bounds for
+      * mapping matrix multiplication with arbitrary matrix sizes to the
+      * HyperCube compute units.
+      * @param mat_ifmap_shape Shape of ifmap matrix as (c, h, w).
+      * @param mat_kernel_shape Shape of kernel matrix as (c, h, w).
+      * @param mat_ofmap_shape Shape of ofmap matrix as (c, h, w).
+      * @param num_groups Desired number of groups to divide the blocks into.
+      * @return  Mapping plan for matrix multiplication.
+      */
+      AccMapperPlan
+      createOpPlan(
+        Tensor3dShape mat_ifmap_shape,
+        Tensor3dShape mat_kernel_shape,
+        Tensor3dShape mat_ofmap_shape,
+        std::tuple<int, int, int> num_groups);
   };
 }
 

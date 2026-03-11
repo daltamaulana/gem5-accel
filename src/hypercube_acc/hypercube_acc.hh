@@ -60,10 +60,13 @@ namespace gem5
       uint64_t r_op_a_addr = 0, // Operand matrix A address
                r_op_b_addr = 0, // Operand matrix B address
                r_op_out_addr = 0, // Output matrix address
+               r_op_a_c = 0, // Operand matrix A channels (1 for matmul)
                r_op_a_h = 0, // Operand matrix A height
                r_op_a_w = 0, // Operand matrix A width
+               r_op_b_c = 0, // Operand matrix B channels (1 for matmul)
                r_op_b_h = 0, // Operand matrix B height
                r_op_b_w = 0, // Operand matrix B width
+               r_op_out_c = 0, // Output matrix channels (1 for matmul)
                r_op_out_h = 0, // Output matrix height
                r_op_out_w = 0, // Output matrix width
                r_opcode = 0, // Operating code
@@ -119,22 +122,40 @@ namespace gem5
       /**
        * Perform matrix multiplication operation by passing the operand
        * matrices to the HyperCube compute unit.
-       * @param mat_a First input matrix (m x n).
-       * @param mat_b Second input matrix (n x k).
-       * @param mat_out Output matrix (m x k).
-       * @param mask_a Mask for the first input matrix (m x n).
-       * @param mask_b Mask for the second input matrix (n x k).
-       * @param mask_out Mask for the output matrix (m x k).
+       * @param buf_a First input matrix (m x n).
+       * @param buf_b Second input matrix (n x k).
+       * @param buf_out Output matrix (m x k).
+       * @param buf_mask_a Mask for the first input matrix (m x n).
+       * @param buf_mask_b Mask for the second input matrix (n x k).
+       * @param buf_mask_out Mask for the output matrix (m x k).
        */
       void
       compMatMul(
-        float *mat_a,
-        float *mat_b,
-        float *mat_out,
-        float *mask_a,
-        float *mask_b,
-        float *mask_out
-      );
+        float *buf_a,
+        float *buf_b,
+        float *buf_out,
+        float *buf_mask_a,
+        float *buf_mask_b,
+        float *buf_mask_out);
+
+      /**
+       * Perform 2D convolution operation (GEMM form) by passing the operand
+       * matrices to the HyperCube compute unit.
+       * @param buf_ifmap Flat ifmap (b x n x k).
+       * @param buf_kernel Flat kernel (b x m x n).
+       * @param buf_ofmap Flat ofmap (b x m x k).
+       * @param buf_mask_ifmap Mask for the ifmap (b x n x k).
+       * @param buf_mask_kernel Mask for the kernel (b x m x n).
+       * @param buf_mask_ofmap Mask for the ofmap (b x m x k).
+       */
+      void
+      compConv2d(
+        float *buf_ifmap,
+        float *buf_kernel,
+        float *buf_ofmap,
+        float *buf_mask_ifmap,
+        float *buf_mask_kernel,
+        float *buf_mask_ofmap);
   };
 } // namespace gem5
 
