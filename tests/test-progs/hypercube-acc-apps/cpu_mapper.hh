@@ -143,6 +143,20 @@ class CpuBaseMapper
     getMatrix2dShape(const Matrix2d &mat);
 
     /**
+     * Returns tensor 3d shape as (channel, height, width).
+     * @param tensor Input tensor.
+     */
+    Result<Tensor3dShape>
+    getTensor3dShape(const Tensor3d &tensor);
+
+    /**
+     * Returns tensor 4d shape as (out channel, in channel, height, width).
+     * @param tensor Input tensor.
+     */
+    Result<Tensor4dShape>
+    getTensor4dShape(const Tensor4d &tensor);
+
+    /**
      * Pads input matrices A and B to be divisible by cube dimensions.
      * @param mat_a Input matrix A.
      * @param mat_b Input matrix B.
@@ -278,20 +292,6 @@ class CpuConv2dMapper : public CpuBaseMapper
     ~CpuConv2dMapper() override = default;
 
     /**
-     * Returns tensor 3d shape as (channel, height, width).
-     * @param tensor Input tensor.
-     */
-    Result<Tensor3dShape>
-    getTensor3dShape(const Tensor3d &tensor);
-
-    /**
-     * Returns tensor 4d shape as (out channel, in channel, height, width).
-     * @param tensor Input tensor.
-     */
-    Result<Tensor4dShape>
-    getTensor4dShape(const Tensor4d &tensor);
-
-    /**
      * Pads convolution 2D input feature map (ifmap)
      * @param ifmap Input feature map.
      * @param padded_ifmap Padded input feature map.
@@ -305,7 +305,7 @@ class CpuConv2dMapper : public CpuBaseMapper
 
     /**
      * Converts convolution 2D input feature map and kernel to matrices form
-     * @param ifmap Input feature map.
+     * @param ifmap Input feature map (padded).
      * @param kernel Input kernel.
      * @param mat_ifmap Input feature map in matrix form.
      * @param mat_kernel Input kernel in matrix form.
@@ -319,7 +319,7 @@ class CpuConv2dMapper : public CpuBaseMapper
 
     /**
      * Converts convolution 2D input feature map and kernel to matrices form
-     * @param ifmap Input feature map.
+     * @param ifmap Input feature map (padded).
      * @param kernel Input kernel.
      * @param mask_ifmap Input feature map mask.
      * @param mask_kernel Input kernel mask.
@@ -352,6 +352,21 @@ class CpuConv2dMapper : public CpuBaseMapper
       const Tensor4d &kernel,
       const Tensor4d &ofmap,
       Tensor3d &mat_ofmap);
+
+    /**
+     * Postprocess convolution 2D (GEMM)output feature map from matrix form
+     * back to original form by removing any padding and reshaping it.
+     * @param padded_mat_ofmap Ofmap in matrix form with padding (acc).
+     * @param ofmap Ofmap in original form.
+     * @param mat_ofmap_shape Ofmap shape without padding (acc) in matrix form.
+     * @param ofmap_shape Ofmap shape in original form.
+     */
+    Result<>
+    postprocessGemmOfmap(
+      const Tensor3d &padded_mat_ofmap,
+      Tensor3d &ofmap,
+      Tensor3dShape mat_ofmap_shape,
+      Tensor3dShape ofmap_shape);
 
     /**
      * Pads input tensors (ifmap and kernel matrices) to be divisible
@@ -393,6 +408,46 @@ class CpuConv2dMapper : public CpuBaseMapper
       Tensor3d &padded_mat_kernel,
       Tensor3d &padded_mask_ifmap,
       Tensor3d &padded_mask_kernel,
+      float mat_padder = 0.0f,
+      float mask_padder = 0.0f);
+
+    /**
+     * Pads output tensor (GEMM form) to the shape implied
+     * by padded ifmap and kernel.
+     * @param padded_mat_ifmap Padded ifmap matrix.
+     * @param padded_mat_kernel Padded kernel matrix.
+     * @param mat_ofmap Ofmap matrix before padding.
+     * @param padded_mat_ofmap Ofmap padded matrix.
+     * @param mat_padder Fill value for padded cells.
+     */
+    Result<>
+    padOutputTensor(
+      const Tensor3d &padded_mat_ifmap,
+      const Tensor3d &padded_mat_kernel,
+      const Tensor3d &mat_ofmap,
+      Tensor3d &padded_mat_ofmap,
+      float mat_padder = 0.0f);
+
+    /**
+     * Pads output tensor (GEMM form) to the shape implied
+     * by padded ifmap and kernel.
+     * @param padded_mat_ifmap Padded ifmap matrix.
+     * @param padded_mat_kernel Padded input matrix B.
+     * @param mat_ofmap Output matrix before padding.
+     * @param mask_ofmap Output mask before padding.
+     * @param padded_mat_ofmap Output padded matrix.
+     * @param padded_mask_ofmap Output padded mask.
+     * @param mat_padder Fill value for matrix padding.
+     * @param mask_padder Fill value for mask padding.
+     */
+    Result<>
+    padOutputTensor(
+      const Tensor3d &padded_mat_ifmap,
+      const Tensor3d &padded_mat_kernel,
+      const Tensor3d &mat_ofmap,
+      const Tensor3d &mask_ofmap,
+      Tensor3d &padded_mat_ofmap,
+      Tensor3d &padded_mask_ofmap,
       float mat_padder = 0.0f,
       float mask_padder = 0.0f);
 };

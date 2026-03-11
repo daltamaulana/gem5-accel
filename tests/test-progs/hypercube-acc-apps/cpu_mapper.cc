@@ -32,7 +32,8 @@ CpuBaseMapper::CpuBaseMapper(
 
 /************************* Get Matrix Shape Method *************************/
 Result<Matrix2dShape>
-CpuBaseMapper::getMatrix2dShape(const Matrix2d &mat)
+CpuBaseMapper::getMatrix2dShape(
+  const Matrix2d &mat)
 {
   // Declare variable for error message
   std::string err_msg;
@@ -56,6 +57,89 @@ CpuBaseMapper::getMatrix2dShape(const Matrix2d &mat)
 
   // Return matrix shape
   return Result<Matrix2dShape>::Ok(mat_shape);
+}
+
+/************************ Get Tensor 3d Shape Method ***********************/
+Result<Tensor3dShape>
+CpuBaseMapper::getTensor3dShape(
+  const Tensor3d &tensor)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Declare local variable for tensor shape
+  Tensor3dShape tensor_shape;
+
+  // Get number of channels and validate it is greater than zero
+  tensor_shape.c = tensor.size();
+  if (tensor_shape.c == 0)
+  {
+    err_msg = "[" + func_name + "] tensor channel dimension must be > 0!\n";
+    return Result<Tensor3dShape>::Err(err_msg);
+  }
+  // Get height and validate it is greater than zero
+  tensor_shape.h = tensor[0].size();
+  if (tensor_shape.h == 0)
+  {
+    err_msg = "[" + func_name + "] tensor height must be > 0!\n";
+    return Result<Tensor3dShape>::Err(err_msg);
+  }
+  // Get width and validate it is greater than zero
+  tensor_shape.w = tensor[0][0].size();
+  if (tensor_shape.w == 0)
+  {
+    err_msg = "[" + func_name + "] tensor width must be > 0!\n";
+    return Result<Tensor3dShape>::Err(err_msg);
+  }
+
+  // Return tensor shape
+  return Result<Tensor3dShape>::Ok(tensor_shape);
+}
+
+/************************ Get Tensor 4d Shape Method ***********************/
+Result<Tensor4dShape>
+CpuBaseMapper::getTensor4dShape(
+  const Tensor4d &tensor)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Declare local variable for tensor shape
+  Tensor4dShape tensor_shape;
+
+  // Get number of output channels and validate it is greater than zero
+  tensor_shape.oc = tensor.size();
+  if (tensor_shape.oc == 0)
+  {
+    err_msg = "[" + func_name + "] tensor output channel must be > 0!\n";
+    return Result<Tensor4dShape>::Err(err_msg);
+  }
+  // Get number of input channels and validate it is greater than zero
+  tensor_shape.ic = tensor[0].size();
+  if (tensor_shape.ic == 0)
+  {
+    err_msg = "[" + func_name + "] tensor input channel must be > 0!\n";
+    return Result<Tensor4dShape>::Err(err_msg);
+  }
+  // Get height and validate it is greater than zero
+  tensor_shape.h = tensor[0][0].size();
+  if (tensor_shape.h == 0)
+  {
+    err_msg = "[" + func_name + "] tensor height must be > 0!\n";
+    return Result<Tensor4dShape>::Err(err_msg);
+  }
+  // Get width and validate it is greater than zero
+  tensor_shape.w = tensor[0][0][0].size();
+  if (tensor_shape.w == 0)
+  {
+    err_msg = "[" + func_name + "] tensor width must be > 0!\n";
+    return Result<Tensor4dShape>::Err(err_msg);
+  }
+
+  // Return tensor shape
+  return Result<Tensor4dShape>::Ok(tensor_shape);
 }
 
 /*************************** Get Pad Size Method ***************************/
@@ -147,7 +231,7 @@ CpuBaseMapper::padMatrix(
   int padded_w = mat_shape.w + pad_w;
 
   // Initialize padded matrix with padder values
-  padded_mat.assign(padded_h, std::vector<float>(padded_w, padder));
+  padded_mat.assign(padded_h, Vector1d(padded_w, padder));
   // Copy original matrix values to the padded matrix
   for (int r = 0; r < mat_shape.h; ++r) {
     for (int c = 0; c < mat_shape.w; ++c) {
@@ -184,6 +268,25 @@ CpuBaseMapper::padInputMatrix(
   Matrix2d &padded_mat_b,
   float mat_padder)
 {
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Get matrix shapes
+  Matrix2dShape mat_a_shape, mat_b_shape;
+  CALL_FUNC(getMatrix2dShape(mat_a), &mat_a_shape);
+  CALL_FUNC(getMatrix2dShape(mat_b), &mat_b_shape);
+
+  // Validate matrix dimensions are greater than zero
+  // Operand matrices
+  if (mat_a_shape.h <= 0 || mat_a_shape.w <= 0 ||
+      mat_b_shape.h <= 0 || mat_b_shape.w <= 0)
+  {
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
   // Get pad sizes for matrices A and B
   int pad_a_h, pad_a_w, pad_b_h, pad_b_w;
   CALL_FUNC(
@@ -216,6 +319,38 @@ CpuBaseMapper::padInputMatrix(
   float mat_padder,
   float mask_padder)
 {
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Get matrix shapes
+  Matrix2dShape mat_a_shape, mat_b_shape;
+  CALL_FUNC(getMatrix2dShape(mat_a), &mat_a_shape);
+  CALL_FUNC(getMatrix2dShape(mat_b), &mat_b_shape);
+
+  // Get mask shapes
+  Matrix2dShape mask_a_shape, mask_b_shape;
+  CALL_FUNC(getMatrix2dShape(mask_a), &mask_a_shape);
+  CALL_FUNC(getMatrix2dShape(mask_b), &mask_b_shape);
+
+  // Validate matrix dimensions are greater than zero
+  // Operand matrices
+  if (mat_a_shape.h <= 0 || mat_a_shape.w <= 0 ||
+      mat_b_shape.h <= 0 || mat_b_shape.w <= 0)
+  {
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Mask matrices
+  if (mask_a_shape.h <= 0 || mask_a_shape.w <= 0 ||
+      mask_b_shape.h <= 0 || mask_b_shape.w <= 0)
+  {
+    err_msg = "[" + func_name + "] input mask matrix dimensions must be " +
+      " greater than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
   // Get pad sizes for matrices A and B
   int pad_a_h, pad_a_w, pad_b_h, pad_b_w;
   CALL_FUNC(getInputPadSizes(
@@ -255,19 +390,39 @@ CpuBaseMapper::padOutputMatrix(
   std::string err_msg;
   std::string func_name = __func__;
 
-  // Shapes of padded inputs.
+  // Get padded input matrix shapes
   Matrix2dShape padded_a_shape, padded_b_shape;
   CALL_FUNC(getMatrix2dShape(padded_mat_a), &padded_a_shape);
   CALL_FUNC(getMatrix2dShape(padded_mat_b), &padded_b_shape);
 
-  // Shape of output.
+  // Verify that each matrix has at least 1 channel, height, and width
+  // Ifmap and kernel
+  if ((padded_a_shape.h == 0) || (padded_a_shape.w == 0) ||
+      (padded_b_shape.h == 0) || (padded_b_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Get output matrix shape
   Matrix2dShape out_shape;
   CALL_FUNC(getMatrix2dShape(mat_out), &out_shape);
 
-  if ((padded_a_shape.h < out_shape.h) || (padded_b_shape.w < out_shape.w))
+  // Verify that ofmap matrix has at least 1 channel, height, and width
+  // Also verify that the ofmap matrix dimension is smaller than or equal to
+  // the padded ifmap and kernel dimensions
+  if ((out_shape.h == 0) || (out_shape.w == 0))
   {
-    err_msg = "[" + func_name + "] output matrix shape exceeds padded input" +
-      " envelope!\n";
+    err_msg = "[" + func_name + "] output matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+  if ((out_shape.h > padded_a_shape.h) ||
+      (out_shape.w > padded_b_shape.w))
+  {
+    err_msg = "[" + func_name + "] output matrix dimensions must be smaller " +
+      "than or equal to padded input matrix dimensions!\n";
     return Result<>::Err(err_msg);
   }
 
@@ -303,14 +458,50 @@ CpuBaseMapper::padOutputMatrix(
   CALL_FUNC(getMatrix2dShape(padded_mat_a), &padded_a_shape);
   CALL_FUNC(getMatrix2dShape(padded_mat_b), &padded_b_shape);
 
-  // Shape of output.
-  Matrix2dShape out_shape;
-  CALL_FUNC(getMatrix2dShape(mat_out), &out_shape);
-
-  if ((padded_a_shape.h < out_shape.h) || (padded_b_shape.w < out_shape.w))
+  // Verify that each matrix has at least 1 channel, height, and width
+  // Ifmap and kernel
+  if ((padded_a_shape.h == 0) || (padded_a_shape.w == 0) ||
+      (padded_b_shape.h == 0) || (padded_b_shape.w == 0))
   {
-    err_msg = "[" + func_name + "] output matrix shape exceeds padded input" +
-      " envelope!\n";
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+ // Get output matrix shape
+  Matrix2dShape out_shape, mask_out_shape;
+  CALL_FUNC(getMatrix2dShape(mat_out), &out_shape);
+  CALL_FUNC(getMatrix2dShape(mask_out), &mask_out_shape);
+
+  // Verify that ofmap matrix has at least 1 channel, height, and width
+  // Also verify that the ofmap matrix dimension is smaller than or equal to
+  // the padded ifmap and kernel dimensions
+  // Ofmap matrix
+  if ((out_shape.h == 0) || (out_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] output matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+  if ((out_shape.h > padded_a_shape.h) ||
+      (out_shape.w > padded_b_shape.w))
+  {
+    err_msg = "[" + func_name + "] output matrix dimensions must be smaller " +
+      "than or equal to padded input matrix dimensions!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Mask ofmap matrix
+  if ((mask_out_shape.h == 0) || (mask_out_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] output mask dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+  if ((mask_out_shape.h > padded_a_shape.h) ||
+      (mask_out_shape.w > padded_b_shape.w))
+  {
+    err_msg = "[" + func_name + "] output mask dimensions must be smaller " +
+      "than or equal to padded input matrix dimensions!\n";
     return Result<>::Err(err_msg);
   }
 
@@ -360,89 +551,6 @@ CpuConv2dMapper::CpuConv2dMapper(
   this->matrixTransform = matrix_transform;
 }
 
-/************************ Get Tensor 3d Shape Method ***********************/
-Result<Tensor3dShape>
-CpuConv2dMapper::getTensor3dShape(
-  const Tensor3d &tensor)
-{
-  // Declare variable for error message
-  std::string err_msg;
-  std::string func_name = __func__;
-
-  // Declare local variable for tensor shape
-  Tensor3dShape tensor_shape;
-
-  // Get number of channels and validate it is greater than zero
-  tensor_shape.c = tensor.size();
-  if (tensor_shape.c == 0)
-  {
-    err_msg = "[" + func_name + "] tensor channel dimension must be > 0!\n";
-    return Result<Tensor3dShape>::Err(err_msg);
-  }
-  // Get height and validate it is greater than zero
-  tensor_shape.h = tensor[0].size();
-  if (tensor_shape.h == 0)
-  {
-    err_msg = "[" + func_name + "] tensor height must be > 0!\n";
-    return Result<Tensor3dShape>::Err(err_msg);
-  }
-  // Get width and validate it is greater than zero
-  tensor_shape.w = tensor[0][0].size();
-  if (tensor_shape.w == 0)
-  {
-    err_msg = "[" + func_name + "] tensor width must be > 0!\n";
-    return Result<Tensor3dShape>::Err(err_msg);
-  }
-
-  // Return tensor shape
-  return Result<Tensor3dShape>::Ok(tensor_shape);
-}
-
-/************************ Get Tensor 4d Shape Method ***********************/
-Result<Tensor4dShape>
-CpuConv2dMapper::getTensor4dShape(
-  const Tensor4d &tensor)
-{
-  // Declare variable for error message
-  std::string err_msg;
-  std::string func_name = __func__;
-
-  // Declare local variable for tensor shape
-  Tensor4dShape tensor_shape;
-
-  // Get number of output channels and validate it is greater than zero
-  tensor_shape.oc = tensor.size();
-  if (tensor_shape.oc == 0)
-  {
-    err_msg = "[" + func_name + "] tensor output channel must be > 0!\n";
-    return Result<Tensor4dShape>::Err(err_msg);
-  }
-  // Get number of input channels and validate it is greater than zero
-  tensor_shape.ic = tensor[0].size();
-  if (tensor_shape.ic == 0)
-  {
-    err_msg = "[" + func_name + "] tensor input channel must be > 0!\n";
-    return Result<Tensor4dShape>::Err(err_msg);
-  }
-  // Get height and validate it is greater than zero
-  tensor_shape.h = tensor[0][0].size();
-  if (tensor_shape.h == 0)
-  {
-    err_msg = "[" + func_name + "] tensor height must be > 0!\n";
-    return Result<Tensor4dShape>::Err(err_msg);
-  }
-  // Get width and validate it is greater than zero
-  tensor_shape.w = tensor[0][0][0].size();
-  if (tensor_shape.w == 0)
-  {
-    err_msg = "[" + func_name + "] tensor width must be > 0!\n";
-    return Result<Tensor4dShape>::Err(err_msg);
-  }
-
-  // Return tensor shape
-  return Result<Tensor4dShape>::Ok(tensor_shape);
-}
-
 /************************* Pad Conv2d Ifmap Method *************************/
 Result<>
 CpuConv2dMapper::padConv2dIfmap(
@@ -484,8 +592,8 @@ CpuConv2dMapper::padConv2dIfmap(
   // Declare padded ifmap and initialize with padder value
   padded_ifmap.assign(
     ifmap_c,
-    std::vector<std::vector<float>>(
-      padded_h, std::vector<float>(padded_w, ifmap_padder)));
+    Matrix2d(
+      padded_h, Vector1d(padded_w, ifmap_padder)));
 
   // Copy original ifmap values into correct locations in padded ifmap
   for (int c = 0; c < ifmap_c; ++c) {
@@ -565,6 +673,14 @@ CpuConv2dMapper::conv2dInputToMat(
     return Result<>::Err(err_msg);
   }
 
+  // Verify that kernel input channel matches ifmap channel
+  if (kernel_ic != ifmap_c)
+  {
+    err_msg = "[" + func_name + "] kernel input channel must match ifmap " +
+      "channel!\n";
+    return Result<>::Err(err_msg);
+  }
+
   // Calculate ofmap dimensions
   // Channel
   int ofmap_c = kernel_oc;
@@ -593,11 +709,11 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -652,11 +768,11 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -711,11 +827,11 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -770,11 +886,11 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -831,11 +947,11 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -890,11 +1006,11 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -949,11 +1065,11 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -992,6 +1108,105 @@ CpuConv2dMapper::conv2dInputToMat(
         }
       }
     }
+  }
+
+  // Return success
+  return Result<>::Ok();
+}
+
+/******************* Postprocess Conv2d GEMM Ofmap Method ******************/
+Result<>
+CpuConv2dMapper::postprocessGemmOfmap(
+  const Tensor3d &padded_mat_ofmap,
+  Tensor3d &ofmap,
+  Tensor3dShape mat_ofmap_shape,
+  Tensor3dShape ofmap_shape)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Verify padded ofmap matrix dimensions are valid
+  // Channel
+  if ((padded_mat_ofmap.size() == 0) ||
+      (padded_mat_ofmap.size() < mat_ofmap_shape.c))
+  {
+    err_msg = "[" + func_name + "] invalid padded ofmap channel dimension!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Height
+  if ((padded_mat_ofmap[0].size() == 0) ||
+      (padded_mat_ofmap[0].size() < mat_ofmap_shape.h))
+  {
+    err_msg = "[" + func_name + "] invalid padded ofmap height dimension!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Width
+  if ((padded_mat_ofmap[0][0].size() == 0) ||
+      (padded_mat_ofmap[0][0].size() < mat_ofmap_shape.w))
+  {
+    err_msg = "[" + func_name + "] invalid padded ofmap width dimension!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Declare tensor for storing unpadded partial ofmap matrix
+  Tensor3d partial_mat_ofmap;
+  CALL_FUNC(initTensor3d(partial_mat_ofmap, mat_ofmap_shape, 0), nullptr);
+
+  // Unpad the ofmap matrix
+  for (int c = 0; c < mat_ofmap_shape.c; ++c)
+  {
+    for (int h = 0; h < mat_ofmap_shape.h; ++h)
+    {
+      for (int w = 0; w < mat_ofmap_shape.w; ++w)
+      {
+        partial_mat_ofmap[c][h][w] = padded_mat_ofmap[c][h][w];
+      }
+    }
+  }
+
+  // Convert ofmap from matrix form back to tensor form on transformation type
+  // Case 1: im2col transformation
+  if ((matrixTransform == "conv-k-pq-c") ||
+      (matrixTransform == "conv-k-pq-cr") ||
+      (matrixTransform == "conv-k-pq-cs") ||
+      (matrixTransform == "conv-k-pq-crs"))
+  {
+    // Initialize matrix for storing accumulated ofmap values
+    Matrix2d acc_mat_ofmap;
+    Matrix2dShape acc_mat_ofmap_shape = {mat_ofmap_shape.h, mat_ofmap_shape.w};
+    CALL_FUNC(initMatrix2d(acc_mat_ofmap, acc_mat_ofmap_shape, 0), nullptr);
+
+    // Perform reduction along the channel
+    for (int h = 0; h < mat_ofmap_shape.h; ++h)
+    {
+      for (int w = 0; w < mat_ofmap_shape.w; ++w)
+      {
+        for (int c = 0; c < mat_ofmap_shape.c; ++c)
+        {
+          acc_mat_ofmap[h][w] += partial_mat_ofmap[c][h][w];
+        }
+      }
+    }
+    // Convert mat_ofmap to ofmap tensor form
+    for (int c = 0; c < ofmap_shape.c; ++c)
+    {
+      for (int h = 0; h < ofmap_shape.h; ++h)
+      {
+        for (int w = 0; w < ofmap_shape.w; ++w)
+        {
+          ofmap[c][h][w] = acc_mat_ofmap[c][(h * ofmap_shape.w) + w];
+        }
+      }
+    }
+  }
+
+  // Case 2: kernel-based transformation
+  else
+  {
+    err_msg = "[" + func_name + "] postprocessing for kernel-based " +
+      "transformations are not yet implemented!\n";
+    return Result<>::Err(err_msg);
   }
 
   // Return success
@@ -1141,19 +1356,19 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Initialize mat_mask_ifmap and mat_mask_kernel with zeroes
     mat_mask_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_mask_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -1217,19 +1432,19 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Initialize mat_mask_ifmap and mat_mask_kernel with zeroes
     mat_mask_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_mask_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -1293,19 +1508,19 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Initialize mat_mask_ifmap and mat_mask_kernel with zeroes
     mat_mask_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_mask_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -1369,19 +1584,19 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Initialize mat_mask_ifmap and mat_mask_kernel with zeroes
     mat_mask_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_mask_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -1447,19 +1662,19 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Initialize mat_mask_ifmap and mat_mask_kernel with zeroes
     mat_mask_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_mask_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -1523,19 +1738,19 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Initialize mat_mask_ifmap and mat_mask_kernel with zeroes
     mat_mask_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_mask_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -1599,19 +1814,19 @@ CpuConv2dMapper::conv2dInputToMat(
 
     // Initialize mat_ifmap and mat_kernel with zeroes
     mat_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Initialize mat_mask_ifmap and mat_mask_kernel with zeroes
     mat_mask_ifmap.assign(
-      mat_ifmap_c, std::vector<std::vector<float>>(
-        mat_ifmap_h, std::vector<float>(mat_ifmap_w, 0.0f)));
+      mat_ifmap_c, Matrix2d(
+        mat_ifmap_h, Vector1d(mat_ifmap_w, 0.0f)));
     mat_mask_kernel.assign(
-      mat_kernel_c, std::vector<std::vector<float>>(
-        mat_kernel_h, std::vector<float>(mat_kernel_w, 0.0f)));
+      mat_kernel_c, Matrix2d(
+        mat_kernel_h, Vector1d(mat_kernel_w, 0.0f)));
 
     // Fill mat_ifmap with correct ifmap values
     for (int c = 0; c < mat_ifmap_c; ++c)
@@ -1678,33 +1893,40 @@ CpuConv2dMapper::padInputTensor(
   std::string err_msg;
   std::string func_name = __func__;
 
+  // Get tensor dimensions
+  Tensor3dShape mat_ifmap_shape, mat_kernel_shape;
+  CALL_FUNC(getTensor3dShape(mat_ifmap), &mat_ifmap_shape);
+  CALL_FUNC(getTensor3dShape(mat_kernel), &mat_kernel_shape);
+
   // Verify that each matrix has at least 1 channel, height, and width
   // Ifmap and kernel
-  if ((mat_ifmap.size() == 0) || (mat_ifmap[0].size() == 0) ||
-      (mat_ifmap[0][0].size() == 0 || (mat_kernel.size() == 0) ||
-      (mat_kernel[0].size() == 0) || (mat_kernel[0][0].size() == 0)))
+  if ((mat_ifmap_shape.c == 0) || (mat_ifmap_shape.h == 0) ||
+      (mat_ifmap_shape.w == 0) || (mat_kernel_shape.c == 0) ||
+      (mat_kernel_shape.h == 0) || (mat_kernel_shape.w == 0))
   {
-    err_msg = "[" + func_name + "] Invalid input matrix dimensions!\n";
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
     return Result<>::Err(err_msg);
   }
 
   // Get pad sizes for ifmap and kernel matrices
   int pad_ifmap_h, pad_ifmap_w, pad_kernel_h, pad_kernel_w;
   // Only need to get the pad sizes for the 1st channel
-  getInputPadSizes(
-    mat_ifmap[0], mat_kernel[0],
-    pad_ifmap_h, pad_ifmap_w, pad_kernel_h, pad_kernel_w);
-
-  // Declare temporary matrix to hold padded channel
-  Matrix2d pad_channel;
+  CALL_FUNC(getInputPadSizes(
+    mat_kernel[0], mat_ifmap[0],
+    pad_kernel_h, pad_kernel_w, pad_ifmap_h, pad_ifmap_w),
+    nullptr);
 
   // Clear padded matrices in case they contain any data
   padded_mat_ifmap.clear();
   padded_mat_kernel.clear();
 
+  // Declare temporary matrix to hold padded channel
+  Matrix2d pad_channel;
+
   // Iterate through all channels and pad each channel independently
   // Ifmap
-  for (int c = 0; c < mat_ifmap.size(); ++c)
+  for (int c = 0; c < mat_ifmap_shape.c; ++c)
   {
     // Pad ifmap per channel
     CALL_FUNC(
@@ -1714,7 +1936,7 @@ CpuConv2dMapper::padInputTensor(
     padded_mat_ifmap.push_back(pad_channel);
   }
   // Kernel
-  for (int c = 0; c < mat_kernel.size(); ++c)
+  for (int c = 0; c < mat_kernel_shape.c; ++c)
   {
     // Pad kernel per channel
     CALL_FUNC(
@@ -1746,33 +1968,43 @@ CpuConv2dMapper::padInputTensor(
   std::string err_msg;
   std::string func_name = __func__;
 
+  // Get tensor dimensions
+  Tensor3dShape mat_ifmap_shape, mat_kernel_shape;
+  CALL_FUNC(getTensor3dShape(mat_ifmap), &mat_ifmap_shape);
+  CALL_FUNC(getTensor3dShape(mat_kernel), &mat_kernel_shape);
+
+  // Get mask tensor dimensions
+  Tensor3dShape mask_ifmap_shape, mask_kernel_shape;
+  CALL_FUNC(getTensor3dShape(mask_ifmap), &mask_ifmap_shape);
+  CALL_FUNC(getTensor3dShape(mask_kernel), &mask_kernel_shape);
+
   // Verify that each matrix has at least 1 channel, height, and width
   // Ifmap and kernel
-  if ((mat_ifmap.size() == 0) || (mat_ifmap[0].size() == 0) ||
-      (mat_ifmap[0][0].size() == 0 || (mat_kernel.size() == 0) ||
-      (mat_kernel[0].size() == 0) || (mat_kernel[0][0].size() == 0)))
+  if ((mat_ifmap_shape.c == 0) || (mat_ifmap_shape.h == 0) ||
+      (mat_ifmap_shape.w == 0) || (mat_kernel_shape.c == 0) ||
+      (mat_kernel_shape.h == 0) || (mat_kernel_shape.w == 0))
   {
-    err_msg = "[" + func_name + "] Invalid input matrix dimensions!\n";
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
     return Result<>::Err(err_msg);
   }
   // Mask ifmap and mask kernel
-  if ((mask_ifmap.size() == 0) || (mask_ifmap[0].size() == 0) ||
-      (mask_ifmap[0][0].size() == 0 || (mask_kernel.size() == 0) ||
-      (mask_kernel[0].size() == 0) || (mask_kernel[0][0].size() == 0)))
+  if ((mask_ifmap_shape.c == 0) || (mask_ifmap_shape.h == 0) ||
+      (mask_ifmap_shape.w == 0) || (mask_kernel_shape.c == 0) ||
+      (mask_kernel_shape.h == 0) || (mask_kernel_shape.w == 0))
   {
-    err_msg = "[" + func_name + "] Invalid input mask matrix dimensions!\n";
+    err_msg = "[" + func_name + "] input mask matrix dimensions must be " +
+      " greater than zero!\n";
     return Result<>::Err(err_msg);
   }
 
   // Get pad sizes for ifmap and kernel matrices
   int pad_ifmap_h, pad_ifmap_w, pad_kernel_h, pad_kernel_w;
   // Only need to get the pad sizes for the 1st channel
-  getInputPadSizes(
-    mat_ifmap[0], mat_kernel[0],
-    pad_ifmap_h, pad_ifmap_w, pad_kernel_h, pad_kernel_w);
-
-  // Declare temporary matrix to hold padded channel
-  Matrix2d pad_channel;
+  CALL_FUNC(getInputPadSizes(
+    mat_kernel[0], mat_ifmap[0],
+    pad_kernel_h, pad_kernel_w, pad_ifmap_h, pad_ifmap_w),
+    nullptr);
 
   // Clear padded matrices in case they contain any data
   padded_mat_ifmap.clear();
@@ -1780,9 +2012,12 @@ CpuConv2dMapper::padInputTensor(
   padded_mask_ifmap.clear();
   padded_mask_kernel.clear();
 
+  // Declare temporary matrix to hold padded channel
+  Matrix2d pad_channel;
+
   // Iterate through all channels and pad each channel independently
   // Ifmap and mask ifmap
-  for (int c = 0; c < mat_ifmap.size(); ++c)
+  for (int c = 0; c < mat_ifmap_shape.c; ++c)
   {
     // Pad ifmap per channel
     CALL_FUNC(
@@ -1790,6 +2025,7 @@ CpuConv2dMapper::padInputTensor(
         mat_ifmap[c], pad_ifmap_h, pad_ifmap_w, mat_padder, pad_channel),
       nullptr);
     padded_mat_ifmap.push_back(pad_channel);
+
     // Pad mask ifmap per channel
     CALL_FUNC(
       padMatrix(
@@ -1798,7 +2034,7 @@ CpuConv2dMapper::padInputTensor(
     padded_mask_ifmap.push_back(pad_channel);
   }
   // Kernel and mask kernel
-  for (int c = 0; c < mat_kernel.size(); ++c)
+  for (int c = 0; c < mat_kernel_shape.c; ++c)
   {
     // Pad kernel per channel
     CALL_FUNC(
@@ -1806,12 +2042,201 @@ CpuConv2dMapper::padInputTensor(
         mat_kernel[c], pad_kernel_h, pad_kernel_w, mat_padder, pad_channel),
       nullptr);
     padded_mat_kernel.push_back(pad_channel);
+
     // Pad mask kernel per channel
     CALL_FUNC(
       padMatrix(
         mask_kernel[c], pad_kernel_h, pad_kernel_w, mask_padder, pad_channel),
       nullptr);
     padded_mask_kernel.push_back(pad_channel);
+  }
+
+  // Return success
+  return Result<>::Ok();
+}
+
+/****************** Pad Output Tensor Without Mask Method ******************/
+Result<>
+CpuConv2dMapper::padOutputTensor(
+  const Tensor3d &padded_mat_ifmap,
+  const Tensor3d &padded_mat_kernel,
+  const Tensor3d &mat_ofmap,
+  Tensor3d &padded_mat_ofmap,
+  float mat_padder)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Get padded input tensor dimensions
+  Tensor3dShape padded_mat_ifmap_shape, padded_mat_kernel_shape;
+  CALL_FUNC(getTensor3dShape(padded_mat_ifmap), &padded_mat_ifmap_shape);
+  CALL_FUNC(getTensor3dShape(padded_mat_kernel), &padded_mat_kernel_shape);
+
+  // Verify that each matrix has at least 1 channel, height, and width
+  // Ifmap and kernel
+  if ((padded_mat_ifmap_shape.c == 0) || (padded_mat_ifmap_shape.h == 0) ||
+      (padded_mat_ifmap_shape.w == 0) || (padded_mat_kernel_shape.c == 0) ||
+      (padded_mat_kernel_shape.h == 0) || (padded_mat_kernel_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Get shape of ofmap matrix
+  Tensor3dShape mat_ofmap_shape;
+  CALL_FUNC(getTensor3dShape(mat_ofmap), &mat_ofmap_shape);
+
+  // Verify that ofmap matrix has at least 1 channel, height, and width
+  // Also verify that the ofmap matrix dimension is smaller than or equal to
+  // the padded ifmap and kernel dimensions
+  if ((mat_ofmap_shape.c == 0) || (mat_ofmap_shape.h == 0) ||
+      (mat_ofmap_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] output matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+  if ((mat_ofmap_shape.c > padded_mat_kernel_shape.c) ||
+      (mat_ofmap_shape.h > padded_mat_kernel_shape.h) ||
+      (mat_ofmap_shape.w > padded_mat_ifmap_shape.w))
+  {
+    err_msg = "[" + func_name + "] output matrix dimensions must be smaller " +
+      "than or equal to padded input matrix dimensions!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Calculate pad sizes for ofmap matrix
+  int pad_ofmap_h = padded_mat_kernel_shape.h - mat_ofmap_shape.h;
+  int pad_ofmap_w = padded_mat_ifmap_shape.w - mat_ofmap_shape.w;
+
+  // Clear padded ofmap matrix in case it contains any data
+  padded_mat_ofmap.clear();
+
+  // Declare temporary matrix to hold padded channel
+  Matrix2d pad_channel;
+
+  // Iterate through all channels and pad each channel independently
+  // Ifmap
+  for (int c = 0; c < mat_ofmap_shape.c; ++c)
+  {
+    // Pad ifmap per channel
+    CALL_FUNC(
+      padMatrix(
+        mat_ofmap[c], pad_ofmap_h, pad_ofmap_w, mat_padder, pad_channel),
+      nullptr);
+    padded_mat_ofmap.push_back(pad_channel);
+  }
+
+  // Return success
+  return Result<>::Ok();
+}
+
+/******************** Pad Output Tensor With Mask Method *******************/
+Result<>
+CpuConv2dMapper::padOutputTensor(
+  const Tensor3d &padded_mat_ifmap,
+  const Tensor3d &padded_mat_kernel,
+  const Tensor3d &mat_ofmap,
+  const Tensor3d &mask_ofmap,
+  Tensor3d &padded_mat_ofmap,
+  Tensor3d &padded_mask_ofmap,
+  float mat_padder,
+  float mask_padder)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Get padded input tensor dimensions
+  Tensor3dShape padded_mat_ifmap_shape, padded_mat_kernel_shape;
+  CALL_FUNC(getTensor3dShape(padded_mat_ifmap), &padded_mat_ifmap_shape);
+  CALL_FUNC(getTensor3dShape(padded_mat_kernel), &padded_mat_kernel_shape);
+
+  // Verify that each matrix has at least 1 channel, height, and width
+  // Ifmap and kernel
+  if ((padded_mat_ifmap_shape.c == 0) || (padded_mat_ifmap_shape.h == 0) ||
+      (padded_mat_ifmap_shape.w == 0) || (padded_mat_kernel_shape.c == 0) ||
+      (padded_mat_kernel_shape.h == 0) || (padded_mat_kernel_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] input matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Get ofmap matrix shape
+  Tensor3dShape mat_ofmap_shape;
+  CALL_FUNC(getTensor3dShape(mat_ofmap), &mat_ofmap_shape);
+
+  // Get mask ofmap matrix shape
+  Tensor3dShape mask_ofmap_shape;
+  CALL_FUNC(getTensor3dShape(mask_ofmap), &mask_ofmap_shape);
+
+  // Verify that ofmap matrix has at least 1 channel, height, and width
+  // Also verify that the ofmap matrix dimension is smaller than or equal to
+  // the padded ifmap and kernel dimensions
+  // Ofmap
+  if ((mat_ofmap_shape.c == 0) || (mat_ofmap_shape.h == 0) ||
+      (mat_ofmap_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] output matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+  if ((mat_ofmap_shape.c > padded_mat_kernel_shape.c) ||
+      (mat_ofmap_shape.h > padded_mat_kernel_shape.h) ||
+      (mat_ofmap_shape.w > padded_mat_ifmap_shape.w))
+  {
+    err_msg = "[" + func_name + "] output matrix dimensions must be smaller " +
+      "than or equal to padded input matrix dimensions!\n";
+    return Result<>::Err(err_msg);
+  }
+  // Mask ofmap
+  if ((mask_ofmap_shape.c == 0) || (mask_ofmap_shape.h == 0) ||
+      (mask_ofmap_shape.w == 0))
+  {
+    err_msg = "[" + func_name + "] mask matrix dimensions must be greater" +
+      " than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+  if ((mask_ofmap_shape.c > padded_mat_kernel_shape.c) ||
+      (mask_ofmap_shape.h > padded_mat_kernel_shape.h) ||
+      (mask_ofmap_shape.w > padded_mat_ifmap_shape.w))
+  {
+    err_msg = "[" + func_name + "] mask matrix dimensions must be smaller " +
+      "than or equal to padded input matrix dimensions!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Calculate pad sizes for ofmap matrix
+  int pad_ofmap_h = padded_mat_kernel_shape.h - mat_ofmap_shape.h;
+  int pad_ofmap_w = padded_mat_ifmap_shape.w - mat_ofmap_shape.w;
+
+  // Clear padded ofmap and mask ofmap matrices in case they contain any data
+  padded_mat_ofmap.clear();
+  padded_mask_ofmap.clear();
+
+  // Declare temporary matrix to hold padded channel
+  Matrix2d pad_channel;
+
+  // Iterate through all channels and pad each channel independently
+  // Ifmap
+  for (int c = 0; c < mat_ofmap_shape.c; ++c)
+  {
+    // Pad ofmap per channel
+    CALL_FUNC(
+      padMatrix(
+        mat_ofmap[c], pad_ofmap_h, pad_ofmap_w, mat_padder, pad_channel),
+      nullptr);
+    padded_mat_ofmap.push_back(pad_channel);
+
+    // Pad mask ofmap per channel
+    CALL_FUNC(
+      padMatrix(
+        mask_ofmap[c], pad_ofmap_h, pad_ofmap_w, mat_padder, pad_channel),
+      nullptr);
+    padded_mask_ofmap.push_back(pad_channel);
   }
 
   // Return success

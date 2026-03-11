@@ -46,6 +46,20 @@ checkMatmulOps(
   Matrix2dShape mat_out_shape);
 
 /**
+  * Validates the input and output tensors for GEMM operations.
+  * operations. This function checks for null or empty tensors, as well as
+  * shape compatibility for matrix multiplication.
+  * @param mat_a_shape Shape of input matrix A.
+  * @param mat_b_shape Shape of input matrix B.
+  * @param mat_out_shape Shape of output matrix.
+  */
+Result<>
+checkTensorGemmOps(
+  Tensor3dShape mat_a_shape,
+  Tensor3dShape mat_b_shape,
+  Tensor3dShape mat_out_shape);
+
+/**
   * Computes matrix multiplication of mat_a and mat_b, storing the result
   * in mat_out. This function assumes the input and output matrices are
   * already initialized and validated.

@@ -97,7 +97,7 @@ handleResult(Result<T>&& res, std::nullptr_t)
  */
 Result<>
 bufferToMatrix2d(
-  const float *buff_1d,
+  const OpDtype *buff_1d,
   Matrix2d &mat_2d,
   Matrix2dShape mat_shape);
 /**
@@ -111,7 +111,7 @@ bufferToMatrix2d(
 Result<>
 matrix2dToBuffer(
   const Matrix2d &mat_2d,
-  float *buff_1d,
+  OpDtype *buff_1d,
   Matrix2dShape mat_shape);
 
 /**
@@ -175,7 +175,7 @@ printMatrix2d(
  */
 Result<>
 bufferToTensor3d(
-  const float *buff_1d,
+  const OpDtype *buff_1d,
   Tensor3d &tensor_3d,
   Tensor3dShape tensor_shape);
 
@@ -190,8 +190,60 @@ bufferToTensor3d(
 Result<>
 tensor3dToBuffer(
   const Tensor3d &tensor_3d,
-  float *buff_1d,
+  OpDtype *buff_1d,
   Tensor3dShape tensor_shape);
+
+/**
+ * Initializes a 3D tensor of given dimensions with specified value.
+ * @param tensor_3d Input tensor.
+ * @param tensor_shape Shape of the tensor.
+ * @param init_val Value to initialize all elements with.
+ */
+Result<>
+initTensor3d(
+  Tensor3d &tensor_3d,
+  Tensor3dShape tensor_shape,
+  float init_val = 100.0f);
+
+/**
+ * Initializes a 3D tensor of given dimensions with random value.
+ * @param tensor_3d Input tensor.
+ * @param tensor_shape Shape of the tensor.
+ * @param min_val Minimum value for random initialization (inclusive).
+ * @param max_val Maximum value for random initialization (exclusive).
+ */
+Result<>
+initRandTensor3d(
+  Tensor3d &tensor_3d,
+  Tensor3dShape tensor_shape,
+  float min_val = 0.0f,
+  float max_val = 100.0f);
+
+/**
+ * Initializes a 4D tensor of given dimensions with specified value.
+ * @param tensor_4d Input tensor.
+ * @param tensor_shape Shape of the tensor.
+ * @param init_val Value to initialize all elements with.
+ */
+Result<>
+initTensor4d(
+  Tensor4d &tensor_4d,
+  Tensor4dShape tensor_shape,
+  float init_val = 100.0f);
+
+/**
+ * Initializes a 4D tensor of given dimensions with random value.
+ * @param tensor_4d Input tensor.
+ * @param tensor_shape Shape of the tensor.
+ * @param min_val Minimum value for random initialization (inclusive).
+ * @param max_val Maximum value for random initialization (exclusive).
+ */
+Result<>
+initRandTensor4d(
+  Tensor4d &tensor_4d,
+  Tensor4dShape tensor_shape,
+  float min_val = 0.0f,
+  float max_val = 100.0f);
 
 /**
  * Initializes a random ifmap of given dimensions with values in the
@@ -246,6 +298,20 @@ initKernel(
   Tensor4d &kernel,
   Tensor4dShape kernel_shape,
   float init_val = 100.0f);
+
+/**
+ * Helper function to compare two tensors with a given tolerance
+ * for floating-point comparison.
+ * @param tensor_a Pointer to the first tensor.
+ * @param tensor_b Pointer to the second tensor.
+ * @param eps Epsilon value for tolerance in comparison.
+ * @return True if tensors are equal within tolerance, false otherwise.
+ */
+Result<>
+compareTensors3d(
+  const Tensor3d &tensor_a,
+  const Tensor3d &tensor_b,
+  float eps = 1e-5f);
 
 /**
  * Helper function to print a 3D tensor to the console.

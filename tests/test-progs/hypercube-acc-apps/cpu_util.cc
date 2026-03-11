@@ -21,7 +21,7 @@
 /************************ Buffer To Matrix Function ************************/
 Result<>
 bufferToMatrix2d(
-  const float *buff_1d,
+  const OpDtype *buff_1d,
   Matrix2d &mat_2d,
   Matrix2dShape mat_shape)
 {
@@ -64,7 +64,7 @@ bufferToMatrix2d(
 Result<>
 matrix2dToBuffer(
   const Matrix2d &mat_2d,
-  float *buff_1d,
+  OpDtype *buff_1d,
   Matrix2dShape mat_shape)
 {
   // Declare variable for error message
@@ -250,7 +250,7 @@ printMatrix2d(
 /*********************** Buffer To Tensor 3D Function **********************/
 Result<>
 bufferToTensor3d(
-  const float *buff_1d,
+  const OpDtype *buff_1d,
   Tensor3d &tensor_3d,
   Tensor3dShape tensor_shape)
 {
@@ -299,7 +299,7 @@ bufferToTensor3d(
 Result<>
 tensor3dToBuffer(
   const Tensor3d &tensor_3d,
-  float *buff_1d,
+  OpDtype *buff_1d,
   Tensor3dShape tensor_shape)
 {
   // Declare variable for error message
@@ -346,6 +346,205 @@ tensor3dToBuffer(
                   (h * tensor_shape.w) + w;
         // Copy value from 3D tensor to flat buffer
         buff_1d[idx] = tensor_3d[c][h][w];
+      }
+    }
+  }
+
+  // Return success
+  return Result<>::Ok();
+}
+
+/********************** Initialize Tensor 3D Function **********************/
+Result<>
+initTensor3d(
+  Tensor3d &tensor_3d,
+  Tensor3dShape tensor_shape,
+  float init_val)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Validate tensor dimensions
+  if ((tensor_shape.c <= 0) || (tensor_shape.h <= 0) || (tensor_shape.w <= 0))
+  {
+    err_msg = "[" + func_name + "] Input tensor dimensions must be" +
+      " greater than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Resize the first dimension to the tensor channel
+  tensor_3d.resize(tensor_shape.c);
+  for (int c = 0; c < tensor_shape.c; c++)
+  {
+    // Resize the second dimension to the tensor height
+    tensor_3d[c].resize(tensor_shape.h);
+    for (int h = 0; h < tensor_shape.h; h++)
+    {
+      // Resize the third dimension to the tensor width
+      tensor_3d[c][h].resize(tensor_shape.w);
+      // Populate tensor with the specified initialization value
+      for (int w = 0; w < tensor_shape.w; w++)
+      {
+        tensor_3d[c][h][w] = init_val;
+      }
+    }
+  }
+
+  // Return success
+  return Result<>::Ok();
+}
+
+/******************* Initialize Random Tensor 3D Function ******************/
+Result<>
+initRandTensor3d(
+  Tensor3d &tensor_3d,
+  Tensor3dShape tensor_shape,
+  float min_val,
+  float max_val)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Validate tensor dimensions
+  if ((tensor_shape.c <= 0) || (tensor_shape.h <= 0) || (tensor_shape.w <= 0))
+  {
+    err_msg = "[" + func_name + "] Input tensor dimensions must be" +
+      " greater than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Validate value range
+  if (min_val >= max_val)
+  {
+    err_msg = "[" + func_name + "] Minimum value must be less than maximum" +
+      " value!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Resize the first dimension to the tensor channel
+  tensor_3d.resize(tensor_shape.c);
+  for (int c = 0; c < tensor_shape.c; c++)
+  {
+    // Resize the second dimension to the tensor height
+    tensor_3d[c].resize(tensor_shape.h);
+    for (int h = 0; h < tensor_shape.h; h++)
+    {
+      // Resize the third dimension to the tensor width
+      tensor_3d[c][h].resize(tensor_shape.w);
+      // Populate tensor with the specified initialization value
+      for (int w = 0; w < tensor_shape.w; w++)
+      {
+        // Generate random float
+        float rand_val = min_val + (float) (rand() % (int)(max_val - min_val));
+        tensor_3d[c][h][w] = rand_val;
+      }
+    }
+  }
+
+  // Return success
+  return Result<>::Ok();
+}
+
+/********************** Initialize Tensor 4D Function **********************/
+Result<>
+initTensor4d(
+  Tensor4d &tensor_4d,
+  Tensor4dShape tensor_shape,
+  float init_val)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Validate tensor dimensions
+  if ((tensor_shape.oc <= 0) || (tensor_shape.ic <= 0) ||
+      (tensor_shape.h <= 0) || (tensor_shape.w <= 0))
+  {
+    err_msg = "[" + func_name + "] Input tensor dimensions must be" +
+      " greater than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Resize the first dimension to the tensor channel
+  tensor_4d.resize(tensor_shape.oc);
+  for (int oc = 0; oc < tensor_shape.oc; oc++)
+  {
+    // Resize the second dimension to the tensor height
+    tensor_4d[oc].resize(tensor_shape.ic);
+    for (int ic = 0; ic < tensor_shape.ic; ic++)
+    {
+      // Resize the third dimension to the tensor width
+      tensor_4d[oc][ic].resize(tensor_shape.h);
+      for (int h = 0; h < tensor_shape.h; h++)
+      {
+        // Resize the fourth dimension to the tensor depth
+        tensor_4d[oc][ic][h].resize(tensor_shape.w);
+        // Populate tensor with the specified initialization value
+        for (int w = 0; w < tensor_shape.w; w++)
+        {
+          tensor_4d[oc][ic][h][w] = init_val;
+        }
+      }
+    }
+  }
+
+  // Return success
+  return Result<>::Ok();
+}
+
+/******************* Initialize Random Tensor 3D Function ******************/
+Result<>
+initRandTensor4d(
+  Tensor4d &tensor_4d,
+  Tensor4dShape tensor_shape,
+  float min_val,
+  float max_val)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Validate tensor dimensions
+  if ((tensor_shape.oc <= 0) || (tensor_shape.ic <= 0) ||
+      (tensor_shape.h <= 0) || (tensor_shape.w <= 0))
+  {
+    err_msg = "[" + func_name + "] Input tensor dimensions must be" +
+      " greater than zero!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Validate value range
+  if (min_val >= max_val)
+  {
+    err_msg = "[" + func_name + "] Minimum value must be less than maximum" +
+      " value!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Resize the first dimension to the tensor channel
+  tensor_4d.resize(tensor_shape.oc);
+  for (int oc = 0; oc < tensor_shape.oc; oc++)
+  {
+    // Resize the second dimension to the tensor height
+    tensor_4d[oc].resize(tensor_shape.ic);
+    for (int ic = 0; ic < tensor_shape.ic; ic++)
+    {
+      // Resize the third dimension to the tensor width
+      tensor_4d[oc][ic].resize(tensor_shape.h);
+      for (int h = 0; h < tensor_shape.h; h++)
+      {
+        // Resize the fourth dimension to the tensor depth
+        tensor_4d[oc][ic][h].resize(tensor_shape.w);
+        // Populate tensor with the specified initialization value
+        for (int w = 0; w < tensor_shape.w; w++)
+        {
+          // Generate random float
+          float rand_val = min_val +
+            (float) (rand() % (int)(max_val - min_val));
+          tensor_4d[oc][ic][h][w] = rand_val;
+        }
       }
     }
   }
@@ -548,6 +747,48 @@ initKernel(
   }
 
   // Return success
+  return Result<>::Ok();
+}
+
+/************************ Compare Tensor 3D Function ***********************/
+Result<>
+compareTensors3d(
+  const Tensor3d &tensor_a,
+  const Tensor3d &tensor_b,
+  float eps)
+{
+  // Declare variable for error message
+  std::string err_msg;
+  std::string func_name = __func__;
+
+  // Validate tensor dimensions
+  if ((tensor_a.size() != tensor_b.size()) ||
+      (tensor_a[0].size() != tensor_b[0].size()) ||
+      (tensor_a[0][0].size() != tensor_b[0][0].size()))
+  {
+    err_msg = "[" + func_name + "] Tensor dimensions must match for" +
+      " comparison!\n";
+    return Result<>::Err(err_msg);
+  }
+
+  // Compare tensors element-wise with given tolerance
+  for (size_t i = 0; i < tensor_a.size(); i++)
+  {
+    for (size_t j = 0; j < tensor_a[0].size(); j++)
+    {
+      for (size_t k = 0; k < tensor_a[0][0].size(); k++)
+        // If absolute difference exceeds epsilon, matrices are not equal
+        // return false
+        if (std::abs(tensor_a[i][j][k] - tensor_b[i][j][k]) > eps)
+        {
+          err_msg = "[" + func_name + "] CPU and accelerator outputs " +
+            "do not match!\n";
+          return Result<>::Err(err_msg);
+        }
+    }
+  }
+
+  // Otherwise, matrices are equal within tolerance, return true
   return Result<>::Ok();
 }
 

@@ -25,10 +25,10 @@ APP_DIR="$ROOT_DIR/tests/test-progs/hypercube-acc-apps"
 
 # Default configuration values
 ARCH="x86"
-SHAPE="30,30,30"
+SHAPE="2,3,4"
 MODE="vi"
-TILING="row-wise"
-OUTDIR="$ROOT_DIR/m5out_hypercube"
+TILING="outer"
+OUTDIR="$ROOT_DIR/m5out_hypercube_test"
 BUILD_APP=1
 GEM5_BIN=""
 BINARY_PATH="$APP_DIR/bench"

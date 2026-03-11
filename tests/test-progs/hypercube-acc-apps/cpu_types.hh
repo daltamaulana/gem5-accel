@@ -61,10 +61,14 @@ typedef struct Tensor4dShape
 } Tensor4dShape;
 
 /************************** Type Alias Declaration *************************/
+// Operand data type aliases
+typedef float OpDtype;
+// Vector type aliases
+typedef std::vector<OpDtype> Vector1d;
 // Matrix multiplication related type aliases
-typedef std::vector<std::vector<float>> Matrix2d;
+typedef std::vector<std::vector<OpDtype>> Matrix2d;
 // Convolution 2D related type aliases
-typedef std::vector<std::vector<std::vector<float>>> Tensor3d;
-typedef std::vector<std::vector<std::vector<std::vector<float>>>> Tensor4d;
+typedef std::vector<std::vector<std::vector<OpDtype>>> Tensor3d;
+typedef std::vector<std::vector<std::vector<std::vector<OpDtype>>>> Tensor4d;
 
 #endif // CPU_TYPES_HH
