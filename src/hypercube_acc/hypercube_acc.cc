@@ -41,7 +41,8 @@ namespace gem5
   HyperCubeAcc::HyperCubeAcc(const HyperCubeAccParams &params) :
     NDP(params),
     hypercube(params.hypercube),
-    computeEvent([this]{ computeTick(); }, name() + ".computeTick")
+    computeEvent([this]{ computeTick(); }, name() + ".computeTick"),
+    accStats(this)
   {
     // Print debug message
     DPRINTF(HyperCubeComp,
@@ -67,6 +68,24 @@ namespace gem5
 
     // Compute hypercube compute unit timing model
     recomputeTimingModel();
+  }
+
+  /****************** HyperCubeAcc Stats Class Constructor *****************/
+  HyperCubeAcc::HyperCubeAccStats::HyperCubeAccStats(
+    statistics::Group *parent) :
+      statistics::Group(parent),
+      ADD_STAT(numMemOps, statistics::units::Count::get(),
+        "Number of memory operations executed"),
+      ADD_STAT(numCompOps, statistics::units::Count::get(),
+        "Number of computation operations executed"),
+      ADD_STAT(compCycles, statistics::units::Cycle::get(),
+        "Total cycles spent on computation"),
+      ADD_STAT(memCycles, statistics::units::Cycle::get(),
+        "Total cycles spent on memory operations"),
+      ADD_STAT(totalCycles, statistics::units::Cycle::get(),
+        "Total cycles spent on the accelerator")
+  {
+
   }
 
   /********** Recompute HyperCube Compute Unit Timing Model Method *********/
@@ -178,6 +197,8 @@ namespace gem5
           r_acc_status = 0;
           // Change the accelerator FSM state to LOAD_OP_A
           accState = LOAD_OP_A;
+          // Set start timer
+          opStartTick = curTick();
           // Start FSM
           processFSM();
         }
@@ -242,6 +263,8 @@ namespace gem5
             default:
               panic("Invalid opcode: %lu\n", r_opcode); break;
           }
+          // Update accelerator stats for memory operation
+          accStats.memCycles += ticksToCycles((curTick() - memStartTick));
           break;
 
         // Case 2: LOAD_OP_B state
@@ -281,6 +304,8 @@ namespace gem5
             default:
               panic("Invalid opcode: %lu\n", r_opcode); break;
           }
+          // Update accelerator stats for memory operation
+          accStats.memCycles += ticksToCycles((curTick() - memStartTick));
           break;
 
         // Case 3: LOAD_OUT state
@@ -304,9 +329,11 @@ namespace gem5
               maskOut[i] = 0;
             }
           }
-
           // Change the accelerator FSM state
-          accState = COMPUTE; break;
+          accState = COMPUTE;
+          // Update accelerator stats for memory operation
+          accStats.memCycles += ticksToCycles((curTick() - memStartTick));
+          break;
 
         // Default case: invalid state for receiving data from memory
         default: break;
@@ -335,6 +362,10 @@ namespace gem5
       accState = IDLE;
       r_acc_status = 1;
       r_acc_start = 0;
+
+      // Update accelerator stats for memory operation
+      accStats.memCycles += ticksToCycles((curTick() - memStartTick));
+      accStats.totalCycles += ticksToCycles((curTick() - opStartTick));
     }
   }
 
@@ -682,12 +713,11 @@ namespace gem5
         if (!workQueue.empty())
         {
           // Schedule the next compute event after 1 cycle delay
-          // TODO: Update the delay to be configurable
           schedule(computeEvent, clockEdge(Cycles(issueInterval)));
           // Return early to wait for the next compute event
           return;
         }
-        // If no tiles to compute, postprocess output
+        // Postprocess output after all tiles are computed
         postprocessMatmul();
         break;
 
@@ -699,12 +729,11 @@ namespace gem5
         if (!workQueue.empty())
         {
           // Schedule the next compute event after 1 cycle delay
-          // TODO: Update the delay to be configurable
           schedule(computeEvent, clockEdge(Cycles(issueInterval)));
           // Return early to wait for the next compute event
           return;
         }
-        // If no tiles to compute, postprocess output
+        // Postprocess output after all tiles are computed
         postprocessMatmul();
         break;
 
@@ -716,12 +745,11 @@ namespace gem5
         if (!workQueue.empty())
         {
           // Schedule the next compute event after 1 cycle delay
-          // TODO: Update the delay to be configurable
           schedule(computeEvent, clockEdge(Cycles(issueInterval)));
           // Return early to wait for the next compute event
           return;
         }
-        // If no tiles to compute, postprocess output
+        // Postprocess output after all tiles are computed
         postprocessConv2d();
         break;
 
@@ -729,6 +757,9 @@ namespace gem5
       default:
         panic("Invalid opcode: %lu\n", r_opcode); break;
     }
+
+    // Update accelerator stats for computation operation
+    accStats.compCycles += ticksToCycles((curTick() - compStartTick));
 
     // Change the accelerator FSM state to WRITE_BACK and start the process
     accState = WRITE_BACK;
@@ -759,6 +790,10 @@ namespace gem5
         opASize = r_op_a_c * r_op_a_h * r_op_a_w * sizeof(float);
         opA = (float *) malloc(opASize);
 
+        // Update accelerator stats for memory operation
+        accStats.numMemOps++;
+        memStartTick = curTick();
+
         // Load operand matrices A from memory
         accessMemory
         (
@@ -780,6 +815,10 @@ namespace gem5
         opBSize = r_op_b_c * r_op_b_h * r_op_b_w * sizeof(float);
         opB = (float *) malloc(opBSize);
 
+        // Update accelerator stats for memory operation
+        accStats.numMemOps++;
+        memStartTick = curTick();
+
         // Load operand matrices B from memory
         accessMemory
         (
@@ -800,6 +839,10 @@ namespace gem5
         // Calculate total size of output matrix and also allocate memory
         opOutSize = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
         opOut = (float *) malloc(opOutSize);
+
+        // Update accelerator stats for memory operation
+        accStats.numMemOps++;
+        memStartTick = curTick();
 
         // Load output matrix from memory
         accessMemory
@@ -842,9 +885,12 @@ namespace gem5
             // Preprocess step
             preprocessMatmul();
             // Schedule the first compute event to start compute loop
-            // TODO: Update the delay to be configurable
             if (!computeEvent.scheduled())
             {
+              // Update accelerator stats for computation operation
+              accStats.numCompOps++;
+              compStartTick = curTick();
+              // Schedule the first compute event to start compute loop
               schedule(computeEvent, clockEdge(Cycles(issueInterval)));
             }
             break;
@@ -863,9 +909,12 @@ namespace gem5
             // Preprocess step
             preprocessMatmul();
             // Schedule the first compute event to start compute loop
-            // TODO: Update the delay to be configurable
             if (!computeEvent.scheduled())
             {
+              // Update accelerator stats for computation operation
+              accStats.numCompOps++;
+              compStartTick = curTick();
+              // Schedule the first compute event to start compute loop
               schedule(computeEvent, clockEdge(Cycles(issueInterval)));
             }
             break;
@@ -896,9 +945,12 @@ namespace gem5
             // Preprocess step
             preprocessConv2d();
             // Schedule the first compute event to start compute loop
-            // TODO: Update the delay to be configurable
             if (!computeEvent.scheduled())
             {
+              // Update accelerator stats for computation operation
+              accStats.numCompOps++;
+              compStartTick = curTick();
+              // Schedule the first compute event to start compute loop
               schedule(computeEvent, clockEdge(Cycles(issueInterval)));
             }
             break;
@@ -915,6 +967,10 @@ namespace gem5
         DPRINTF(HyperCubeSys, "HyperCubeAcc FSM: WRITE_BACK\n");
         DPRINTF(HyperCubeMem,
           "Writing back output matrix to memory address %lu\n", r_op_out_addr);
+
+        // Update accelerator stats for memory operation
+        accStats.numMemOps++;
+        memStartTick = curTick();
 
         // Calculate total size of output matrix and write back to memory
         opOutSize = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);

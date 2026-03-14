@@ -95,7 +95,7 @@ system.hypercube_acc = HyperCubeAcc(
     cube_op_mode=cube_op_mode,
     tiling_scheme=tiling_scheme,
     broadcast_latency=0,
-    multiplier_latency=100,
+    multiplier_latency=0,
     adder_latency=0,
 )
 

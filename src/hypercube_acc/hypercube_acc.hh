@@ -20,6 +20,7 @@
 #define __HYPERCUBE_ACC_HH__
 
 /**************************** Include Libraries ****************************/
+#include "base/statistics.hh"
 #include "debug/HyperCubeComp.hh"
 #include "debug/HyperCubeMem.hh"
 #include "debug/HyperCubePI.hh"
@@ -104,6 +105,11 @@ namespace gem5
       Matrix2d opTileA, opTileB, opTileOut;
       Matrix2d maskTileA, maskTileB, maskTileOut;
 
+      // Accelerator statistics
+      Tick opStartTick = 0;
+      Tick memStartTick = 0;
+      Tick compStartTick = 0;
+
       /**
        * Compute the timing model for the hypercube compute unit based on
        * the given latency parameters.
@@ -177,6 +183,25 @@ namespace gem5
        */
       void
       processFSM();
+
+    /****************** HyperCubeAcc Protected Attributes ******************/
+    protected:
+      // Declare struct for storing accelerator statistics
+      struct HyperCubeAccStats : public statistics::Group
+      {
+        // Constructor for initializing statistics
+        HyperCubeAccStats(statistics::Group *parent);
+        // Number of memory operations
+        statistics::Scalar numMemOps;
+        // Number of compute operations
+        statistics::Scalar numCompOps;
+        // Total cycles spent on computation
+        statistics::Scalar compCycles;
+        // Total cycles spent on memory operations
+        statistics::Scalar memCycles;
+        // Total cycles spent on the accelerator
+        statistics::Scalar totalCycles;
+      } accStats;
 
     /******************** HyperCubeAcc Public Attributes *******************/
     public:
