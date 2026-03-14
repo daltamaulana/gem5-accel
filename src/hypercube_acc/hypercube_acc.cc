@@ -18,7 +18,6 @@
 
 /**************************** Include Libraries ****************************/
 #include "hypercube_acc/hypercube_acc.hh"
-#include "hypercube_acc/hypercube_mapper.hh"
 #include "hypercube_acc/hypercube_util.hh"
 
 namespace gem5
@@ -40,7 +39,9 @@ namespace gem5
 
   /********************* HyperCubeAcc Class Constructor ********************/
   HyperCubeAcc::HyperCubeAcc(const HyperCubeAccParams &params) :
-    NDP(params), hypercube(params.hypercube)
+    NDP(params),
+    hypercube(params.hypercube),
+    computeEvent([this]{ computeTick(); }, name() + ".computeTick")
   {
     // Print debug message
     DPRINTF(HyperCubeComp,
@@ -58,6 +59,57 @@ namespace gem5
     std::string tiling_scheme = hypercube->getTilingScheme();
     DPRINTF(HyperCubeComp,
       " - Tiling Scheme: %s\n", tiling_scheme.c_str());
+
+    // Assign latency values parameters
+    broadcastLat = params.broadcast_latency;
+    multLat = params.multiplier_latency;
+    addLat = params.adder_latency;
+
+    // Compute hypercube compute unit timing model
+    recomputeTimingModel();
+  }
+
+  /********** Recompute HyperCube Compute Unit Timing Model Method *********/
+  void
+  HyperCubeAcc::recomputeTimingModel()
+  {
+    // Get cube operating mode and shape from the HyperCube compute unit
+    int cube_x, cube_y, cube_z;
+    std::tie(cube_x, cube_y, cube_z) = hypercube->getCubeShape();
+    std::string cube_op_mode = hypercube->getCubeOpMode();
+
+    // Get the partial sum reduction dimension based on the operating mode
+    int reduction_dim;
+    if (cube_op_mode == "vi")
+    {
+      // Reduction in y-axis
+      reduction_dim = cube_y;
+    }
+    else if (cube_op_mode == "vw")
+    {
+      // Reduction in x-axis
+      reduction_dim = cube_x;
+    }
+    else if (cube_op_mode == "vo")
+    {
+      // Reduction in z-axis
+      reduction_dim = cube_z;
+    }
+    else
+    {
+      panic("Invalid cube operating mode: %s\n", cube_op_mode.c_str());
+    }
+
+    // Compute reduction depth (assuming adder tree with fan-in of 2)
+    int reduction_depth = ceilLog2(reduction_dim);
+
+    // Compute latency for computing 1 matrix multiplication tile
+    tileLat = std::max(
+      1, broadcastLat + multLat + (reduction_depth * addLat)
+    );
+
+    // Set issue interval
+    issueInterval = tileLat;
   }
 
   /********************** HyperCubeAcc Read PI Method **********************/
@@ -125,7 +177,7 @@ namespace gem5
           // Set accelerator status to busy
           r_acc_status = 0;
           // Change the accelerator FSM state to LOAD_OP_A
-          acc_state = LOAD_OP_A;
+          accState = LOAD_OP_A;
           // Start FSM
           processFSM();
         }
@@ -151,7 +203,7 @@ namespace gem5
       // In this method, it is assumed that only memory related operations
       // are handled, thus the FSM state can only be LOAD_OP_A, LOAD_OP_B,
       // or LOAD_OUT
-      switch (acc_state)
+      switch (accState)
       {
         // Case 1: LOAD_OP_A state
         case LOAD_OP_A:
@@ -161,17 +213,17 @@ namespace gem5
           // additional cycles for loading the mask which is not how the
           // accelerator supposed to work.
           // Allocate memory for mask A
-          mask_a = (float *) malloc(op_a_size);
+          maskA = (float *) malloc(opASize);
           // Initialize mask A value
           for (int i = 0; i < (r_op_a_h * r_op_a_w); i++)
           {
-            if (op_a[i] != 0)
+            if (opA[i] != 0)
             {
-              mask_a[i] = 1;
+              maskA[i] = 1;
             }
             else
             {
-              mask_a[i] = 0;
+              maskA[i] = 0;
             }
           }
 
@@ -180,13 +232,13 @@ namespace gem5
           {
             // Case 1: matrix multiplication without accumulation
             case MATMUL:
-              acc_state = LOAD_OP_B; break;
+              accState = LOAD_OP_B; break;
             // Case 2: matrix multiplication with accumulation
             case MATMUL_ACC:
-              acc_state = LOAD_OP_B; break;
+              accState = LOAD_OP_B; break;
             // Case 3: 2D convolution
             case CONV_2D:
-              acc_state = LOAD_OP_B; break;
+              accState = LOAD_OP_B; break;
             default:
               panic("Invalid opcode: %lu\n", r_opcode); break;
           }
@@ -200,17 +252,17 @@ namespace gem5
           // additional cycles for loading the mask which is not how the
           // accelerator supposed to work.
           // Allocate memory for mask B
-          mask_b = (float *) malloc(op_b_size);
+          maskB = (float *) malloc(opBSize);
           // Initialize mask B value
           for (int i = 0; i < (r_op_b_h * r_op_b_w); i++)
           {
-            if (op_b[i] != 0)
+            if (opB[i] != 0)
             {
-              mask_b[i] = 1;
+              maskB[i] = 1;
             }
             else
             {
-              mask_b[i] = 0;
+              maskB[i] = 0;
             }
           }
 
@@ -219,13 +271,13 @@ namespace gem5
           {
             // Case 1: matrix multiplication without accumulation
             case MATMUL:
-              acc_state = COMPUTE; break;
+              accState = COMPUTE; break;
             // Case 2: matrix multiplication with accumulation
             case MATMUL_ACC:
-              acc_state = LOAD_OUT; break;
+              accState = LOAD_OUT; break;
             // Case 3: 2D convolution
             case CONV_2D:
-              acc_state = COMPUTE; break;
+              accState = COMPUTE; break;
             default:
               panic("Invalid opcode: %lu\n", r_opcode); break;
           }
@@ -239,22 +291,22 @@ namespace gem5
           // additional cycles for loading the mask which is not how the
           // accelerator supposed to work.
           // Allocate memory for mask out
-          mask_out = (float *) malloc(op_out_size);
+          maskOut = (float *) malloc(opOutSize);
           // Initialize mask out value
           for (int i = 0; i < (r_op_out_c * r_op_out_h * r_op_out_w); i++)
           {
-            if (op_out[i] != 0)
+            if (opOut[i] != 0)
             {
-              mask_out[i] = 1;
+              maskOut[i] = 1;
             }
             else
             {
-              mask_out[i] = 0;
+              maskOut[i] = 0;
             }
           }
 
           // Change the accelerator FSM state
-          acc_state = COMPUTE; break;
+          accState = COMPUTE; break;
 
         // Default case: invalid state for receiving data from memory
         default: break;
@@ -272,38 +324,25 @@ namespace gem5
         "Write operation to memory address %lu completed\n", addr);
 
       // Free allocated memory for operands and output
-      freeBuffer(op_a);
-      freeBuffer(op_b);
-      freeBuffer(op_out);
-      freeBuffer(mask_a);
-      freeBuffer(mask_b);
-      freeBuffer(mask_out);
+      freeBuffer(opA);
+      freeBuffer(opB);
+      freeBuffer(opOut);
+      freeBuffer(maskA);
+      freeBuffer(maskB);
+      freeBuffer(maskOut);
 
       // Set accelerator back to idle state and update status
-      acc_state = IDLE;
+      accState = IDLE;
       r_acc_status = 1;
       r_acc_start = 0;
     }
   }
 
-  /*********** HyperCubeAcc Compute Matrix Multiplication Method ***********/
+  /***** HyperCubeAcc Preprocess Matrix Multiplication Operation Method ****/
   void
-  HyperCubeAcc::compMatMul(
-    float *buf_a,
-    float *buf_b,
-    float *buf_out,
-    float *buf_mask_a,
-    float *buf_mask_b,
-    float *buf_mask_out)
+  HyperCubeAcc::preprocessMatmul()
   {
-    // Validate operand pointers
-    if ((!buf_a || !buf_b || !buf_out) ||
-        (!buf_mask_a || !buf_mask_b || !buf_mask_out))
-    {
-      panic("HyperCubeAcc compMatMul received null pointer!\n");
-    }
-
-    // Pack matrix shapes
+    // Get matrix shapes
     Matrix2dShape mat_a_shape = {r_op_a_h, r_op_a_w};
     Matrix2dShape mat_b_shape = {r_op_b_h, r_op_b_w};
     Matrix2dShape mat_out_shape = {r_op_out_h, r_op_out_w};
@@ -324,16 +363,14 @@ namespace gem5
     }
 
     // Convert flat operand matrices to 2D matrix
-    Matrix2d mat_a, mat_b, mat_out;
-    bufferToMatrix2d(buf_a, mat_a, mat_a_shape);
-    bufferToMatrix2d(buf_b, mat_b, mat_b_shape);
-    bufferToMatrix2d(buf_out, mat_out, mat_out_shape);
+    bufferToMatrix2d(opA, opMatA, mat_a_shape);
+    bufferToMatrix2d(opB, opMatB, mat_b_shape);
+    bufferToMatrix2d(opOut, opMatOut, mat_out_shape);
 
     // Convert flat utilization mask to 2D matrix
-    Matrix2d mask_a, mask_b, mask_out;
-    bufferToMatrix2d(buf_mask_a, mask_a, mat_a_shape);
-    bufferToMatrix2d(buf_mask_b, mask_b, mat_b_shape);
-    bufferToMatrix2d(buf_mask_out, mask_out, mat_out_shape);
+    bufferToMatrix2d(maskA, maskMatA, mat_a_shape);
+    bufferToMatrix2d(maskB, maskMatB, mat_b_shape);
+    bufferToMatrix2d(maskOut, maskMatOut, mat_out_shape);
 
     // Get accelerator configuration from the HyperCube compute unit
     std::tuple<int, int, int> cube_shape = hypercube->getCubeShape();
@@ -341,17 +378,21 @@ namespace gem5
     std::string tiling_scheme = hypercube->getTilingScheme();
 
     // Initialize matrix multiplication mapper
-    AccMatMulMapper matmul_mapper(cube_shape, cube_op_mode, tiling_scheme);
+    matmulMapper = std::make_unique<AccMatMulMapper>(
+      cube_shape, cube_op_mode, tiling_scheme);
 
     // Create mapping plan for the matrix multiplication operation
     // TODO: Update the number of groups based on the actual mapping strategy
-    AccMapperPlan matmul_plan = matmul_mapper.createOpPlan(
+    opPlan = matmulMapper->createOpPlan(
       mat_a_shape, mat_b_shape, std::make_tuple(1, 1, 1));
 
-    // Run the tiled matrix multiplication based on the mapping plan
+    // Schedule tiled matrix multiplication based on the mapping plan
     // Get loop bounds from the mapping plan
     int hh, ii, jj, kk, ll, mm, nn;
-    std::tie(hh, ii, jj, kk, ll, mm, nn) = matmul_plan.loopBounds;
+    std::tie(hh, ii, jj, kk, ll, mm, nn) = opPlan.loopBounds;
+
+    // Clear work queue before pushing new workloads
+    workQueue.clear();
     // Iterate through the tiled matrix multiplication loop
     for (int i = 0; i < ii; i++)
     {
@@ -366,141 +407,76 @@ namespace gem5
               for (int n = 0; n < nn; n++)
               {
                 // Get current loop indices
-                std::tuple<int, int, int, int, int, int> loop_idx =
-                  std::make_tuple(i, j, k, l, m, n);
+                loopIndices loop_idx =
+                  std::make_tuple(1, i, j, k, l, m, n);
 
-                // Get tile indices for the current loop iteration
-                MatTileBounds tile_a_idx, tile_b_idx, tile_out_idx;
-                std::tuple<MatTileBounds, MatTileBounds, MatTileBounds>
-                  tile_idx = matmul_mapper.getTileIdx(matmul_plan, loop_idx);
-                std::tie(tile_a_idx, tile_b_idx, tile_out_idx) = tile_idx;
-
-                // Get tile value for matrices A, B, and C (output)
-                Matrix2d val_tile_a =
-                  matmul_mapper.getTileData(mat_a, tile_a_idx);
-                Matrix2d val_tile_b =
-                  matmul_mapper.getTileData(mat_b, tile_b_idx);
-                Matrix2d val_tile_out =
-                  matmul_mapper.getTileData(mat_out, tile_out_idx);
-
-                // Get tile utilization mask for matrices A, B, and C (output)
-                // REVIEW: Do we need to update the util matrix each iteration?
-                Matrix2d util_tile_a =
-                  matmul_mapper.getTileData(mask_a, tile_a_idx);
-                Matrix2d util_tile_b =
-                  matmul_mapper.getTileData(mask_b, tile_b_idx);
-                Matrix2d util_tile_out =
-                  matmul_mapper.getTileData(mask_out, tile_out_idx);
-
-                // Run the HyperCube compute cell for the current tile
-                hypercube->runCycle(val_tile_a, val_tile_b, val_tile_out,
-                  util_tile_a, util_tile_b, util_tile_out);
-
-                // Get output tile from compute cell
-                Matrix2d val_tile_out_new =
-                  hypercube->getCubeOutput();
-
-                // Update output tile value in the output matrix
-                matmul_mapper.updateTileData(
-                  mat_out, tile_out_idx, val_tile_out_new);
+                // Push the loop indices to the work queue
+                workQueue.push_back(loop_idx);
               }
             }
           }
         }
       }
     }
-
-    // Convert the output 2D matrix back to flat buffer
-    matrix2dToBuffer(mat_out, buf_out, mat_out_shape);
-
-    // Update output mask based on output matrix value
-    for (uint64_t i = 0; i < (r_op_out_c * r_op_out_h * r_op_out_w); i++)
-    {
-      if (buf_out[i] != 0)
-      {
-        buf_mask_out[i] = 1;
-      }
-      else
-      {
-        buf_mask_out[i] = 0;
-      }
-    }
-
-    // Change the accelerator FSM state
-    acc_state = WRITE_BACK;
-    // Trigger the processFSM method to run the next operation
-    processFSM();
   }
 
-  /*************** HyperCubeAcc Compute 2D Convolution Method **************/
+  /******** HyperCubeAcc Preprocess 2D Convolution Operation Method ********/
   void
-  HyperCubeAcc::compConv2d(
-    float *buf_ifmap,
-    float *buf_kernel,
-    float *buf_ofmap,
-    float *buf_mask_ifmap,
-    float *buf_mask_kernel,
-    float *buf_mask_ofmap)
+  HyperCubeAcc::preprocessConv2d()
   {
-    // Validate operand pointers
-    if ((!buf_ifmap || !buf_kernel || !buf_ofmap) ||
-        (!buf_mask_ifmap || !buf_mask_kernel || !buf_mask_ofmap))
-    {
-      panic("HyperCubeAcc compConv2d received null pointer!\n");
-    }
+    // Pack tensor shapes
+    Tensor3dShape tensor_ifmap_shape = {r_op_a_c, r_op_a_h, r_op_a_w};
+    Tensor3dShape tensor_kernel_shape = {r_op_b_c, r_op_b_h, r_op_b_w};
+    Tensor3dShape tensor_ofmap_shape = {r_op_out_c, r_op_out_h, r_op_out_w};
 
-    // Pack matrix shapes
-    Tensor3dShape mat_ifmap_shape = {r_op_a_c, r_op_a_h, r_op_a_w};
-    Tensor3dShape mat_kernel_shape = {r_op_b_c, r_op_b_h, r_op_b_w};
-    Tensor3dShape mat_ofmap_shape = {r_op_out_c, r_op_out_h, r_op_out_w};
-
-    // Validate matrix dimensions from PI register
-    // Input operand matrices
-    if (mat_kernel_shape.w != mat_ifmap_shape.h)
+    // Validate tensor dimensions from PI register
+    // Input operand tensors
+    if (tensor_kernel_shape.w != tensor_ifmap_shape.h)
     {
-      panic("Invalid matrix shape: kernel width (%lu) != ifmap height (%lu)\n",
-        mat_kernel_shape.w, mat_ifmap_shape.h);
+      panic("Invalid tensor shape: kernel width (%lu) != ifmap height (%lu)\n",
+        tensor_kernel_shape.w, tensor_ifmap_shape.h);
     }
-    // Output matrix
-    if ((mat_ofmap_shape.h != mat_kernel_shape.h) ||
-        (mat_ofmap_shape.w != mat_ifmap_shape.w))
+    // Output tensor
+    if ((tensor_ofmap_shape.h != tensor_kernel_shape.h) ||
+        (tensor_ofmap_shape.w != tensor_ifmap_shape.w))
     {
       panic("Invalid output shape: ofmap(%lu, %lu) expected (%lu, %lu)\n",
-        mat_ofmap_shape.h, mat_ofmap_shape.w,
-        mat_kernel_shape.h, mat_ifmap_shape.w);
+        tensor_ofmap_shape.h, tensor_ofmap_shape.w,
+        tensor_kernel_shape.h, tensor_ifmap_shape.w);
     }
 
     // Convert flat operand matrices to 3D tensors
-    Tensor3d mat_ifmap, mat_kernel, mat_ofmap;
-    bufferToTensor3d(buf_ifmap, mat_ifmap, mat_ifmap_shape);
-    bufferToTensor3d(buf_kernel, mat_kernel, mat_kernel_shape);
-    bufferToTensor3d(buf_ofmap, mat_ofmap, mat_ofmap_shape);
+    bufferToTensor3d(opA, opTensorIfmap, tensor_ifmap_shape);
+    bufferToTensor3d(opB, opTensorKernel, tensor_kernel_shape);
+    bufferToTensor3d(opOut, opTensorOfmap, tensor_ofmap_shape);
 
-    // Convert flat utilization mask to 3D tensors
-    Tensor3d mask_ifmap, mask_kernel, mask_ofmap;
-    bufferToTensor3d(buf_mask_ifmap, mask_ifmap, mat_ifmap_shape);
-    bufferToTensor3d(buf_mask_kernel, mask_kernel, mat_kernel_shape);
-    bufferToTensor3d(buf_mask_ofmap, mask_ofmap, mat_ofmap_shape);
+    // Convert flat utilization mask to 2D matrix
+    bufferToTensor3d(maskA, maskTensorIfmap, tensor_ifmap_shape);
+    bufferToTensor3d(maskB, maskTensorKernel, tensor_kernel_shape);
+    bufferToTensor3d(maskOut, maskTensorOfmap, tensor_ofmap_shape);
 
     // Get accelerator configuration from the HyperCube compute unit
     std::tuple<int, int, int> cube_shape = hypercube->getCubeShape();
     std::string cube_op_mode = hypercube->getCubeOpMode();
     std::string tiling_scheme = hypercube->getTilingScheme();
 
-    // Initialize matrix multiplication mapper
-    AccConv2dMapper conv2d_mapper(cube_shape, cube_op_mode, tiling_scheme);
+    // Initialize 2d convolution mapper
+    conv2dMapper = std::make_unique<AccConv2dMapper>(
+      cube_shape, cube_op_mode, tiling_scheme);
 
-    // Create mapping plan for the matrix multiplication operation
+    // Create mapping plan for the 2d convolution operation
     // TODO: Update the number of groups based on the actual mapping strategy
-    AccMapperPlan matmul_plan = conv2d_mapper.createOpPlan(
-      mat_ifmap_shape, mat_kernel_shape, mat_ofmap_shape,
+    opPlan = conv2dMapper->createOpPlan(
+      tensor_ifmap_shape, tensor_kernel_shape, tensor_ofmap_shape,
       std::make_tuple(1, 1, 1));
 
-    // Run the tiled matrix multiplication based on the mapping plan
+    // Schedule tiled matrix multiplication based on the mapping plan
     // Get loop bounds from the mapping plan
     int hh, ii, jj, kk, ll, mm, nn;
-    std::tie(hh, ii, jj, kk, ll, mm, nn) = matmul_plan.loopBounds;
+    std::tie(hh, ii, jj, kk, ll, mm, nn) = opPlan.loopBounds;
 
+    // Clear work queue before pushing new workloads
+    workQueue.clear();
     // Iterate through the tiled matrix multiplication loop
     for (int h = 0; h < hh; h++)
     {
@@ -517,48 +493,11 @@ namespace gem5
                 for (int n = 0; n < nn; n++)
                 {
                   // Get current loop indices
-                  std::tuple<int, int, int, int, int, int> loop_idx =
-                    std::make_tuple(i, j, k, l, m, n);
+                  loopIndices loop_idx =
+                    std::make_tuple(h, i, j, k, l, m, n);
 
-                  // Get tile indices for the current loop iteration
-                  MatTileBounds tile_ifmap_idx, tile_kernel_idx,
-                    tile_ofmap_idx;
-                  std::tuple<MatTileBounds, MatTileBounds, MatTileBounds>
-                    tile_idx = conv2d_mapper.getTileIdx(matmul_plan, loop_idx);
-                  std::tie(
-                    tile_kernel_idx,
-                    tile_ifmap_idx,
-                    tile_ofmap_idx) = tile_idx;
-
-                  // Get tile value for operand and output matrices
-                  Matrix2d val_tile_ifmap =
-                    conv2d_mapper.getTileData(mat_ifmap[h], tile_ifmap_idx);
-                  Matrix2d val_tile_kernel =
-                    conv2d_mapper.getTileData(mat_kernel[h], tile_kernel_idx);
-                  Matrix2d val_tile_ofmap =
-                    conv2d_mapper.getTileData(mat_ofmap[h], tile_ofmap_idx);
-
-                  // Get tile utilization mask for operand and output matrices
-                  // REVIEW: Do we need to update the util matrix
-                  Matrix2d util_tile_ifmap =
-                    conv2d_mapper.getTileData(mask_ifmap[h], tile_ifmap_idx);
-                  Matrix2d util_tile_kernel =
-                    conv2d_mapper.getTileData(mask_kernel[h], tile_kernel_idx);
-                  Matrix2d util_tile_ofmap =
-                    conv2d_mapper.getTileData(mask_ofmap[h], tile_ofmap_idx);
-
-                  // Run the HyperCube compute cell for the current tile
-                  hypercube->runCycle(
-                    val_tile_kernel, val_tile_ifmap, val_tile_ofmap,
-                    util_tile_kernel, util_tile_ifmap, util_tile_ofmap);
-
-                  // Get output tile from compute cell
-                  Matrix2d val_tile_ofmap_new =
-                    hypercube->getCubeOutput();
-
-                  // Update output tile value in the output matrix
-                  conv2d_mapper.updateTileData(
-                    mat_ofmap[h], tile_ofmap_idx, val_tile_ofmap_new);
+                  // Push the loop indices to the work queue
+                  workQueue.push_back(loop_idx);
                 }
               }
             }
@@ -566,26 +505,233 @@ namespace gem5
         }
       }
     }
+  }
+
+  /***** HyperCubeAcc Compute Single Matrix Multiplication Tile Method *****/
+  void
+  HyperCubeAcc::compMatmulTile()
+  {
+    // Get the next workload (loop indices) from the work queue
+    if (!workQueue.empty())
+    {
+      // Get the earliest workload and remove it from the work queue
+      loopIndices loop_idx = workQueue.front();
+      workQueue.erase(workQueue.begin());
+
+      // Get current loop indices
+      int h, i, j, k, l, m, n;
+      std::tie(h, i, j, k, l, m, n) = loop_idx;
+      // Create new loop index tuple without the outermost loop index (h)
+      std::tuple<int, int, int, int, int, int> curr_loop_idx =
+      std::make_tuple(i, j, k, l, m, n);
+
+      // Get tile indices for the current loop iteration
+      MatTileBounds tile_a_idx, tile_b_idx, tile_out_idx;
+      std::tuple<MatTileBounds, MatTileBounds, MatTileBounds>
+        tile_idx = matmulMapper->getTileIdx(opPlan, curr_loop_idx);
+      std::tie(tile_a_idx, tile_b_idx, tile_out_idx) = tile_idx;
+
+      // Get tile value for matrices A, B, and C (output)
+      opTileA = matmulMapper->getTileData(opMatA, tile_a_idx);
+      opTileB = matmulMapper->getTileData(opMatB, tile_b_idx);
+      opTileOut = matmulMapper->getTileData(opMatOut, tile_out_idx);
+
+      // Get tile utilization mask for matrices A, B, and C (output)
+      // REVIEW: Do we need to update the util matrix each iteration?
+      maskTileA = matmulMapper->getTileData(maskMatA, tile_a_idx);
+      maskTileB = matmulMapper->getTileData(maskMatB, tile_b_idx);
+      maskTileOut = matmulMapper->getTileData(maskMatOut, tile_out_idx);
+
+      // Run the HyperCube compute cell for the current tile
+      hypercube->runCycle(opTileA, opTileB, opTileOut,
+        maskTileA, maskTileB, maskTileOut);
+
+      // Get output tile from compute cell
+      Matrix2d val_tile_out_new =
+        hypercube->getCubeOutput();
+
+      // Update output tile value in the output matrix
+      matmulMapper->updateTileData(
+        opMatOut, tile_out_idx, val_tile_out_new);
+    }
+  }
+
+  /********* HyperCubeAcc Compute 2D Convolution Matmul Tile Method ********/
+  void
+  HyperCubeAcc::compConv2dTile()
+  {
+    // Get the next workload (loop indices) from the work queue
+    if (!workQueue.empty())
+    {
+      // Get the earliest workload and remove it from the work queue
+      loopIndices loop_idx = workQueue.front();
+      workQueue.erase(workQueue.begin());
+
+      // Get current loop indices
+      int h, i, j, k, l, m, n;
+      std::tie(h, i, j, k, l, m, n) = loop_idx;
+      // Create new loop index tuple without the outermost loop index (h)
+      std::tuple<int, int, int, int, int, int> curr_loop_idx =
+      std::make_tuple(i, j, k, l, m, n);
+
+      // Get tile indices for the current loop iteration
+      MatTileBounds tile_ifmap_idx, tile_kernel_idx, tile_ofmap_idx;
+      std::tuple<MatTileBounds, MatTileBounds, MatTileBounds>
+        tile_idx = conv2dMapper->getTileIdx(opPlan, curr_loop_idx);
+      std::tie(tile_kernel_idx, tile_ifmap_idx, tile_ofmap_idx) = tile_idx;
+
+      // Get tile value for matrices A, B, and C (output)
+      opTileA = conv2dMapper->getTileData(
+        opTensorKernel[h], tile_kernel_idx);
+      opTileB = conv2dMapper->getTileData(
+        opTensorIfmap[h], tile_ifmap_idx);
+      opTileOut = conv2dMapper->getTileData(
+        opTensorOfmap[h], tile_ofmap_idx);
+
+      // Get tile utilization mask for matrices A, B, and C (output)
+      // REVIEW: Do we need to update the util matrix each iteration?
+      maskTileA = conv2dMapper->getTileData(
+        maskTensorKernel[h], tile_kernel_idx);
+      maskTileB = conv2dMapper->getTileData(
+        maskTensorIfmap[h], tile_ifmap_idx);
+      maskTileOut = conv2dMapper->getTileData(
+        maskTensorOfmap[h], tile_ofmap_idx);
+
+      // Run the HyperCube compute cell for the current tile
+      hypercube->runCycle(opTileA, opTileB, opTileOut,
+        maskTileA, maskTileB, maskTileOut);
+
+      // Get output tile from compute cell
+      Matrix2d val_tile_out_new =
+        hypercube->getCubeOutput();
+
+      // Update output tile value in the output matrix
+      conv2dMapper->updateTileData(
+        opTensorOfmap[h], tile_ofmap_idx, val_tile_out_new);
+    }
+  }
+
+  /**** HyperCubeAcc Postprocess Matrix Multiplication Operation Method ****/
+  void
+  HyperCubeAcc::postprocessMatmul()
+  {
+    // Get matrix output shape
+    Matrix2dShape mat_out_shape = {r_op_out_h, r_op_out_w};
 
     // Convert the output 2D matrix back to flat buffer
-    tensor3dToBuffer(mat_ofmap, buf_ofmap, mat_ofmap_shape);
+    matrix2dToBuffer(opMatOut, opOut, mat_out_shape);
 
     // Update output mask based on output matrix value
     for (uint64_t i = 0; i < (r_op_out_c * r_op_out_h * r_op_out_w); i++)
     {
-      if (buf_ofmap[i] != 0)
+      if (opOut[i] != 0)
       {
-        buf_mask_ofmap[i] = 1;
+        maskOut[i] = 1;
       }
       else
       {
-        buf_mask_ofmap[i] = 0;
+        maskOut[i] = 0;
       }
     }
 
-    // Change the accelerator FSM state
-    acc_state = WRITE_BACK;
-    // Trigger the processFSM method to run the next operation
+    // Clear mapper and work queue after the operation is done
+    matmulMapper.reset();
+    workQueue.clear();
+  }
+
+  /******** HyperCubeAcc Postprocess 2D Convolution Operation Method *******/
+  void
+  HyperCubeAcc::postprocessConv2d()
+  {
+    // Get output tensor shape
+    Tensor3dShape tensor_out_shape = {r_op_out_c, r_op_out_h, r_op_out_w};
+
+    // Convert the output 3D tensor back to flat buffer
+    tensor3dToBuffer(opTensorOfmap, opOut, tensor_out_shape);
+
+    // Update output mask based on output matrix value
+    for (uint64_t i = 0; i < (r_op_out_c * r_op_out_h * r_op_out_w); i++)
+    {
+      if (opOut[i] != 0)
+      {
+        maskOut[i] = 1;
+      }
+      else
+      {
+        maskOut[i] = 0;
+      }
+    }
+
+    // Clear mapper and work queue after the operation is done
+    conv2dMapper.reset();
+    workQueue.clear();
+  }
+
+  /******************* HyperCubeAcc Compute Event Method *******************/
+  void
+  HyperCubeAcc::computeTick()
+  {
+    // Compute event based on the opcode
+    switch (r_opcode)
+    {
+      // Case 1: matrix multiplication without accumulation
+      case MATMUL:
+        // Compute current matrix multiplication tile
+        compMatmulTile();
+        // Check if there are more tiles to compute
+        if (!workQueue.empty())
+        {
+          // Schedule the next compute event after 1 cycle delay
+          // TODO: Update the delay to be configurable
+          schedule(computeEvent, clockEdge(Cycles(issueInterval)));
+          // Return early to wait for the next compute event
+          return;
+        }
+        // If no tiles to compute, postprocess output
+        postprocessMatmul();
+        break;
+
+      // Case 2: matrix multiplication with accumulation
+      case MATMUL_ACC:
+        // Compute current matrix multiplication tile
+        compMatmulTile();
+        // Check if there are more tiles to compute
+        if (!workQueue.empty())
+        {
+          // Schedule the next compute event after 1 cycle delay
+          // TODO: Update the delay to be configurable
+          schedule(computeEvent, clockEdge(Cycles(issueInterval)));
+          // Return early to wait for the next compute event
+          return;
+        }
+        // If no tiles to compute, postprocess output
+        postprocessMatmul();
+        break;
+
+      // Case 3: 2D convolution
+      case CONV_2D:
+        // Compute current 2D convolution tile
+        compConv2dTile();
+        // Check if there are more tiles to compute
+        if (!workQueue.empty())
+        {
+          // Schedule the next compute event after 1 cycle delay
+          // TODO: Update the delay to be configurable
+          schedule(computeEvent, clockEdge(Cycles(issueInterval)));
+          // Return early to wait for the next compute event
+          return;
+        }
+        // If no tiles to compute, postprocess output
+        postprocessConv2d();
+        break;
+
+      // Default case: invalid opcode for compute event
+      default:
+        panic("Invalid opcode: %lu\n", r_opcode); break;
+    }
+
+    // Change the accelerator FSM state to WRITE_BACK and start the process
+    accState = WRITE_BACK;
     processFSM();
   }
 
@@ -594,7 +740,7 @@ namespace gem5
   HyperCubeAcc::processFSM()
   {
     // Run the FSM
-    switch (acc_state)
+    switch (accState)
     {
       // Case 1: Accelerator is in idle state
       case IDLE:
@@ -610,16 +756,16 @@ namespace gem5
           "Loading operand A from memory address %lu\n", r_op_a_addr);
 
         // Calculate total size of operand A and also allocate memory
-        op_a_size = r_op_a_c * r_op_a_h * r_op_a_w * sizeof(float);
-        op_a = (float *) malloc(op_a_size);
+        opASize = r_op_a_c * r_op_a_h * r_op_a_w * sizeof(float);
+        opA = (float *) malloc(opASize);
 
         // Load operand matrices A from memory
         accessMemory
         (
           Addr(r_op_a_addr),
-          op_a_size,
+          opASize,
           false,
-          (uint8_t *) op_a
+          (uint8_t *) opA
         );
         break;
 
@@ -631,16 +777,16 @@ namespace gem5
           "Loading operand B from memory address %lu\n", r_op_b_addr);
 
         // Calculate total size of operand B and also allocate memory
-        op_b_size = r_op_b_c * r_op_b_h * r_op_b_w * sizeof(float);
-        op_b = (float *) malloc(op_b_size);
+        opBSize = r_op_b_c * r_op_b_h * r_op_b_w * sizeof(float);
+        opB = (float *) malloc(opBSize);
 
         // Load operand matrices B from memory
         accessMemory
         (
           Addr(r_op_b_addr),
-          op_b_size,
+          opBSize,
           false,
-          (uint8_t *) op_b
+          (uint8_t *) opB
         );
         break;
 
@@ -652,16 +798,16 @@ namespace gem5
           "Loading output matrix from memory address %lu\n", r_op_out_addr);
 
         // Calculate total size of output matrix and also allocate memory
-        op_out_size = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
-        op_out = (float *) malloc(op_out_size);
+        opOutSize = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
+        opOut = (float *) malloc(opOutSize);
 
         // Load output matrix from memory
         accessMemory
         (
           Addr(r_op_out_addr),
-          op_out_size,
+          opOutSize,
           false,
-          (uint8_t *) op_out
+          (uint8_t *) opOut
         );
         break;
 
@@ -676,24 +822,31 @@ namespace gem5
             DPRINTF(HyperCubeComp, "HyperCubeAcc FSM: COMPUTE - MATMUL\n");
 
             // Calculate output msize and check whether memory is allocated
-            op_out_size = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
-            if (!op_out)
+            opOutSize = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
+            if (!opOut)
             {
               // If not allocated, allocate memory for output matrix
-              op_out = (float *) malloc(op_out_size);
+              opOut = (float *) malloc(opOutSize);
 
               // NOTE: It is assumed that if the output matrix is not
               // allocated, then mask output is also not allocated
-              mask_out = (float *) malloc(op_out_size);
+              maskOut = (float *) malloc(opOutSize);
               // Initialize output and mask output value to 0
               for (int i = 0; i < (r_op_out_c * r_op_out_h * r_op_out_w); i++)
               {
-                op_out[i] = 0;
-                mask_out[i] = 0;
+                opOut[i] = 0;
+                maskOut[i] = 0;
               }
             }
-            // Call compMatMul method to run matmul in HyperCube compute cell
-            compMatMul(op_a, op_b, op_out, mask_a, mask_b, mask_out);
+
+            // Preprocess step
+            preprocessMatmul();
+            // Schedule the first compute event to start compute loop
+            // TODO: Update the delay to be configurable
+            if (!computeEvent.scheduled())
+            {
+              schedule(computeEvent, clockEdge(Cycles(issueInterval)));
+            }
             break;
 
           // Case 5.2: Matrix multiplication with accumulation operation
@@ -702,12 +855,19 @@ namespace gem5
             DPRINTF(HyperCubeComp, "HyperCubeAcc FSM: COMPUTE - MATMUL_ACC\n");
 
             // Check whether output matrix is loaded for accumulation
-            if (!op_out)
+            if (!opOut)
             {
               panic("Output matrix not loaded for accumulation operation!\n");
             }
-            // Call compMatMul method to run matmul in HyperCube compute cell
-            compMatMul(op_a, op_b, op_out, mask_a, mask_b, mask_out);
+
+            // Preprocess step
+            preprocessMatmul();
+            // Schedule the first compute event to start compute loop
+            // TODO: Update the delay to be configurable
+            if (!computeEvent.scheduled())
+            {
+              schedule(computeEvent, clockEdge(Cycles(issueInterval)));
+            }
             break;
 
           // Case 5.3: 2D convolution operation
@@ -716,27 +876,32 @@ namespace gem5
             DPRINTF(HyperCubeComp, "HyperCubeAcc FSM: COMPUTE - CONV_2D\n");
 
             // Calculate output msize and check whether memory is allocated
-            op_out_size = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
-            if (!op_out)
+            opOutSize = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
+            if (!opOut)
             {
               // If not allocated, allocate memory for output matrix
-              op_out = (float *) malloc(op_out_size);
+              opOut = (float *) malloc(opOutSize);
 
               // NOTE: It is assumed that if the output matrix is not
               // allocated, then mask output is also not allocated
-              mask_out = (float *) malloc(op_out_size);
+              maskOut = (float *) malloc(opOutSize);
               // Initialize output and mask output value to 0
               for (int i = 0; i < (r_op_out_c * r_op_out_h * r_op_out_w); i++)
               {
-                op_out[i] = 0;
-                mask_out[i] = 0;
+                opOut[i] = 0;
+                maskOut[i] = 0;
               }
             }
-            // Call compConv2d method to run 2D convolution in HyperCube
-            compConv2d(op_a, op_b, op_out, mask_a, mask_b, mask_out);
-            break;
 
-          //FIXME: Implement other operations (MATMUL_ACC, CONV_2D, DW_CONV_2D)
+            // Preprocess step
+            preprocessConv2d();
+            // Schedule the first compute event to start compute loop
+            // TODO: Update the delay to be configurable
+            if (!computeEvent.scheduled())
+            {
+              schedule(computeEvent, clockEdge(Cycles(issueInterval)));
+            }
+            break;
 
           // Default case: Unsupported opcode
           default:
@@ -752,13 +917,13 @@ namespace gem5
           "Writing back output matrix to memory address %lu\n", r_op_out_addr);
 
         // Calculate total size of output matrix and write back to memory
-        op_out_size = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
+        opOutSize = r_op_out_c * r_op_out_h * r_op_out_w * sizeof(float);
         accessMemory
         (
           Addr(r_op_out_addr),
-          op_out_size,
+          opOutSize,
           true,
-          (uint8_t *) op_out
+          (uint8_t *) opOut
         );
         break;
     }

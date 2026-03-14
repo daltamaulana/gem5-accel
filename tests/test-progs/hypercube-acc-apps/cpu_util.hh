@@ -20,6 +20,7 @@
 
 /**************************** Include Libraries ****************************/
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -32,6 +33,13 @@
 #include "cpu_types.hh"
 
 /************** General Macro And Helper Function Declarations *************/
+// Macro to get current time in finest granularity for performance measurement
+#define GET_TICKS std::chrono::high_resolution_clock::now()
+
+// Macro to calculate elapsed time in microseconds between two time points
+#define GET_ELAPS(A, B) std::chrono::duration_cast<std::chrono::nanoseconds> \
+  (B - A).count() / 1000
+
 // Macro used for every function calls which enables error handling
 #define CALL_FUNC(expr, out_ptr) \
   do {                                                                        \

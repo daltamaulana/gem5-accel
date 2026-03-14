@@ -50,8 +50,19 @@ class HyperCube(ClockedObject):
         "inner", "Tiling scheme for matmul (inner, outer, row-wise)"
     )
 
-    # Compute latency in cycles
-    # This is the latency for each cell to compute multiply-add operation
-    cell_compute_latency = Param.Int(
-        1, "Latency for each compute cell to compute multiply-add operation"
+    # Broadcast latency for data to reach all cells in the cube
+    # This latency is used only when pipeline is enabled on input axis
+    # of the cube (e.g., for VO, then pipeline in X and Y axis).
+    # In other words, the latency is equal to the pipeline depth which is 0
+    # when there is no pipelining
+    broadcast_latency = Param.Int(
+        0, "Latency for broadcasting data inside the cube (pipeline depth)"
     )
+
+    # Multiplier latency (in cycles) in case for multi-cycle multiplier design.
+    multiplier_latency = Param.Int(
+        1, "Latency for the multiplier unit (in cycles)"
+    )
+
+    # Adder latency (in cycles) in case for multi-cycle adder design.
+    adder_latency = Param.Int(1, "Latency for the adder unit (in cycles)")

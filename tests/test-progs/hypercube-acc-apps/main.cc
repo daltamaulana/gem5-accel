@@ -280,15 +280,19 @@ compMatmul(
     nullptr);
 
   // Perform matrix multiplication on CPU for baseline output
+  auto start_sw = GET_TICKS;
   baseMatmul(
     pad_mat_a, pad_mat_b, pad_mat_out_cpu,
     pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape);
+  auto sw_time = GET_ELAPS(start_sw, GET_TICKS);
 
   // Call HyperCube accelerator for matrix multiplication
+  auto hw_start = GET_TICKS;
   callHyperCubeAcc(
     pad_mat_a_buff, pad_mat_b_buff, pad_mat_out_acc_buff,
     pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape,
     MATMUL);
+  auto hw_time = GET_ELAPS(hw_start, GET_TICKS);
 
   // Convert accelerator output from flat buffer to 2D matrix format
   CALL_FUNC(
@@ -321,6 +325,10 @@ compMatmul(
   staticFree(pad_mat_a_buff);
   staticFree(pad_mat_b_buff);
   staticFree(pad_mat_out_acc_buff);
+
+  // Print the execution times for CPU and accelerator
+  printf("[Matmul] CPU Time: %lu us\n", sw_time);
+  printf("[Matmul] Accelerator Time: %lu us\n", hw_time);
 
   // Return the comparison status (true if outputs match, false otherwise)
   return Result<>::Ok();
@@ -426,15 +434,19 @@ compMatmulAcc(
       nullptr);
 
   // Perform matrix multiplication on CPU for baseline output
+  auto start_sw = GET_TICKS;
   baseMatmulAcc(
     pad_mat_a, pad_mat_b, pad_mat_out_cpu,
     pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape);
+  auto sw_time = GET_ELAPS(start_sw, GET_TICKS);
 
   // Call HyperCube accelerator for matrix multiplication
+  auto hw_start = GET_TICKS;
   callHyperCubeAcc(
     pad_mat_a_buff, pad_mat_b_buff, pad_mat_out_acc_buff,
     pad_mat_a_shape, pad_mat_b_shape, pad_mat_out_shape,
     MATMUL_ACC);
+  auto hw_time = GET_ELAPS(hw_start, GET_TICKS);
 
   // Convert accelerator output from flat buffer to 2D matrix format
   CALL_FUNC(
@@ -468,6 +480,10 @@ compMatmulAcc(
   staticFree(pad_mat_a_buff);
   staticFree(pad_mat_b_buff);
   staticFree(pad_mat_out_acc_buff);
+
+  // Print the execution times for CPU and accelerator
+  printf("[Matmul Acc] CPU Time: %lu us\n", sw_time);
+  printf("[Matmul Acc] Accelerator Time: %lu us\n", hw_time);
 
   // Return status (true if outputs match, false otherwise)
   return Result<>::Ok();
@@ -630,15 +646,19 @@ compConv2dGemmAcc(
       pad_mat_kernel_shape), nullptr);
 
   // Perform convolution 2D on CPU for baseline output
+  auto start_sw = GET_TICKS;
   baseConv2dGemm(
     pad_mat_ifmap, pad_mat_kernel, pad_mat_ofmap_cpu,
     pad_mat_ifmap_shape, pad_mat_kernel_shape, pad_mat_ofmap_shape);
+  auto sw_time = GET_ELAPS(start_sw, GET_TICKS);
 
   // Call HyperCube accelerator for matrix multiplication
+  auto hw_start = GET_TICKS;
   callHyperCubeAcc(
     pad_mat_ifmap_buff, pad_mat_kernel_buff, pad_mat_ofmap_acc_buff,
     pad_mat_ifmap_shape, pad_mat_kernel_shape, pad_mat_ofmap_shape,
     CONV_2D);
+  auto hw_time = GET_ELAPS(hw_start, GET_TICKS);
 
   // Convert accelerator output from flat buffer to 2D matrix format
   CALL_FUNC(
@@ -688,12 +708,25 @@ compConv2dGemmAcc(
       ofmap_shape.c, ofmap_shape.h, ofmap_shape.w);
     printTensor3d(ofmap_acc, ofmap_shape);
     printf("\n");
+    // FIXME: Debug print
+    printf("Ifmap matrix (%d, %d, %d):\n",
+      pad_mat_ifmap_shape.c, pad_mat_ifmap_shape.h, pad_mat_ifmap_shape.w);
+    printf("Kernel matrix (%d, %d, %d):\n",
+      pad_mat_kernel_shape.c, pad_mat_kernel_shape.h, pad_mat_kernel_shape.w);
+    printf("Ofmap matrix - CPU (%d, %d, %d):\n",
+      pad_mat_ofmap_shape.c, pad_mat_ofmap_shape.h, pad_mat_ofmap_shape.w);
+    printf("Ofmap matrix - Accelerator (%d, %d, %d):\n",
+      pad_mat_ofmap_shape.c, pad_mat_ofmap_shape.h, pad_mat_ofmap_shape.w);
   }
 
   // Free allocated buffers
   staticFree(pad_mat_ifmap_buff);
   staticFree(pad_mat_kernel_buff);
   staticFree(pad_mat_ofmap_acc_buff);
+
+  // Print the execution times for CPU and accelerator
+  printf("[Conv2d GEMM] CPU Time: %lu us\n", sw_time);
+  printf("[Conv2d GEMM] Accelerator Time: %lu us\n", hw_time);
 
   // Return status (true if outputs match, false otherwise)
   return Result<>::Ok();
@@ -847,22 +880,27 @@ compConv2dAcc(
       pad_mat_kernel_shape), nullptr);
 
   // Perform convolution 2D on CPU for baseline output
+  auto start_sw = GET_TICKS;
   baseConv2d(
     pad_ifmap, kernel, ofmap_cpu,
     pad_ifmap_shape, kernel_shape, ofmap_shape,
     stride);
+  auto sw_time = GET_ELAPS(start_sw, GET_TICKS);
 
   // Call HyperCube accelerator for matrix multiplication
+  auto hw_start = GET_TICKS;
   callHyperCubeAcc(
     pad_mat_ifmap_buff, pad_mat_kernel_buff, pad_mat_ofmap_acc_buff,
     pad_mat_ifmap_shape, pad_mat_kernel_shape, pad_mat_ofmap_shape,
     CONV_2D);
+  auto hw_time = GET_ELAPS(hw_start, GET_TICKS);
 
   // Convert accelerator output from flat buffer to 2D matrix format
   CALL_FUNC(
     bufferToTensor3d(
       pad_mat_ofmap_acc_buff, pad_mat_ofmap_acc, pad_mat_ofmap_shape),
     nullptr);
+
 
   // Postprocess the output
   CALL_FUNC(
@@ -909,6 +947,10 @@ compConv2dAcc(
   staticFree(pad_mat_kernel_buff);
   staticFree(pad_mat_ofmap_acc_buff);
 
+  // Print the execution times for CPU and accelerator
+  printf("[Conv2d] CPU Time: %lu us\n", sw_time);
+  printf("[Conv2d] Accelerator Time: %lu us\n", hw_time);
+
   // Return status (true if outputs match, false otherwise)
   return Result<>::Ok();
 }
@@ -935,12 +977,12 @@ main (int argc, char *argv[])
   Matrix2dShape mat_a_shape = {10, 12};
   Matrix2dShape mat_b_shape = {12, 14};
   // Convolution 2D workloads
-  Tensor3dShape ifmap_shape = {17, 19, 19};
-  Tensor4dShape kernel_shape = {3, 17, 3, 3};
-  // Tensor3dShape ifmap_shape = {3, 5, 5};
-  // Tensor4dShape kernel_shape = {2, 3, 3, 3};
-  int stride = 1;
-  int padding = 1;
+  // Tensor3dShape ifmap_shape = {17, 19, 19};
+  // Tensor4dShape kernel_shape = {3, 17, 3, 3};
+  Tensor3dShape ifmap_shape = {3, 5, 5};
+  Tensor4dShape kernel_shape = {2, 3, 3, 3};
+  int stride = 2;
+  int padding = 3;
 
   // Run test suite for HyperCube accelerator
   bool debug_print = false;

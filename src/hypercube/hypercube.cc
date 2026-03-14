@@ -142,6 +142,11 @@ namespace gem5 {
     // Set cube tiling scheme
     tilingScheme = tiling_scheme;
 
+    // Set cube compute cell latency parameters
+    broadcastLat = params.broadcast_latency;
+    multLat = params.multiplier_latency;
+    addLat = params.adder_latency;
+
     // Construct compute cell array (indexing: [z][y][x])
     for (int z = 0; z < z_shape; z++) {
       // Create temporary cell array for y dimension
@@ -310,7 +315,7 @@ namespace gem5 {
   }
 
   /******************** HyperCube Get Cube Output Method *******************/
-  std::vector<std::vector<float>>
+  Matrix2d
   HyperCube::getCubeOutput()
   {
     // Declare array for storing output value

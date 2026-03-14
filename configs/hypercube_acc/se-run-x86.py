@@ -94,7 +94,9 @@ system.hypercube_acc = HyperCubeAcc(
     cube_shape=cube_shape,
     cube_op_mode=cube_op_mode,
     tiling_scheme=tiling_scheme,
-    cell_compute_latency=1,
+    broadcast_latency=0,
+    multiplier_latency=100,
+    adder_latency=0,
 )
 
 # Create L1 caches

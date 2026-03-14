@@ -50,11 +50,26 @@ class HyperCubeAcc(NDP):
         "inner", "Tiling scheme for matmul (inner, outer, row-wise)"
     )
 
-    # Compute latency in cycles
-    # This is the latency for each cell to compute multiply-add operation
-    cell_compute_latency = Param.Int(
-        1, "Latency for each compute cell to compute multiply-add operation"
+    # Broadcast latency for data to reach all cells in the cube
+    # This latency is used only when pipeline is enabled on input axis
+    # of the cube (e.g., for VO, then pipeline in X and Y axis).
+    # In other words, the latency is equal to the pipeline depth which is 0
+    # when there is no pipelining
+    broadcast_latency = Param.Int(
+        0, "Latency for broadcasting data inside the cube (pipeline depth)"
     )
+
+    # Multiplier latency (in cycles) in case for multi-cycle multiplier design.
+    # For fully combinational design, the latency is 0 which means the result
+    # is ready in the same cycle.
+    multiplier_latency = Param.Int(
+        0, "Latency for the multiplier unit (in cycles)"
+    )
+
+    # Adder latency (in cycles) in case for multi-cycle adder design.
+    # For fully combinational design, the latency is 0 which means the result
+    # is ready in the same cycle.
+    adder_latency = Param.Int(0, "Latency for the adder unit (in cycles)")
 
     # HyperCube object parameters
     hypercube = Param.HyperCube(
@@ -62,7 +77,9 @@ class HyperCubeAcc(NDP):
             cube_shape=Parent.cube_shape,
             cube_op_mode=Parent.cube_op_mode,
             tiling_scheme=Parent.tiling_scheme,
-            cell_compute_latency=Parent.cell_compute_latency,
+            broadcast_latency=Parent.broadcast_latency,
+            multiplier_latency=Parent.multiplier_latency,
+            adder_latency=Parent.adder_latency,
             clk_domain=Parent.clk_domain,
         ),
         "HyperCube compute unit parameters",

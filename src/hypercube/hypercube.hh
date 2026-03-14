@@ -25,6 +25,7 @@
 #include <tuple>
 #include <vector>
 
+#include "hypercube_acc/hypercube_types.hh"
 #include "params/HyperCube.hh"
 #include "sim/clocked_object.hh"
 
@@ -117,6 +118,8 @@ namespace gem5 {
       std::tuple<int, int, int> cubeShape;
       // Compute cube tiling scheme
       std::string tilingScheme;
+      // Latency for each compute operation (in cycles)
+      int broadcastLat, multLat, addLat;
       // Compute cube cells
       std::vector<std::vector<std::vector<ComputeCell>>> computeCell;
 
@@ -180,7 +183,7 @@ namespace gem5 {
        * operating mode.
        * @return Output value of the HyperCube (zOut) with shape of (m x k).
        */
-      std::vector<std::vector<float>>
+      Matrix2d
       getCubeOutput();
 
       /**

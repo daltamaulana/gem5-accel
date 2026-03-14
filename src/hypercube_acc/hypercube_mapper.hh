@@ -68,6 +68,10 @@ namespace gem5
   std::tuple<int, int>
   calculateSubBlocks(int num_blocks, int num_groups);
 
+  /************************* Type Alias Declaration ************************/
+  // Type alias for loop indices in tiled matrix multiplication
+  typedef std::tuple<int, int, int, int, int, int, int> loopIndices;
+
   /*************************** Struct Declaration **************************/
   /**
   * Struct to hold the configuration for mapping operations to the
@@ -88,7 +92,7 @@ namespace gem5
     int colSubBlocks = 0;
     int innerSubBlocks = 0;
     // Tiled matrix multiplication loop bounds
-    std::tuple<int, int, int, int, int, int, int> loopBounds;
+    loopIndices loopBounds;
   } AccMapperPlan;
 
   /**
@@ -231,8 +235,6 @@ namespace gem5
       * @param cube_shape Cube shape (x, y, z).
       * @param cube_op_mode Cube operation mode ("vi", "vw", or "vo").
       * @param tiling_scheme Tiling scheme name.
-      * @param stride Stride value.
-      * @param padding Padding value.
       */
       AccConv2dMapper(
         const std::tuple<int, int, int> &cube_shape,
